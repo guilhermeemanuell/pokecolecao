@@ -9,11 +9,15 @@ let ocrWorker = null;
 let lastLiveText = "";
 let lastLiveScanAt = 0;
 let liveRecognitionEnabled = false;
+let stableLiveText = "";
+let stableLiveCount = 0;
+let selectedMypPrice = null;
 let collection = loadCollection();
 let toastTimer;
 const MYP_LIMIT = 10;
 const MYP_WINDOW_MS = 60_000;
 const MYP_USAGE_KEY = "pokecolecao.mypcards.requests.v1";
+const MYP_API = "https://mypcards.com/api/v1";
 let mypTicker = null;
 
 const $ = (id) => document.getElementById(id);
@@ -60,14 +64,16 @@ function renderStats(){
   const count=collection.reduce((n,c)=>n+(Number(c.quantity)||1),0);
   $("stat-cards").textContent=count.toLocaleString("pt-BR");
   $("stat-unique").textContent=collection.length.toLocaleString("pt-BR");
-  const values=collection.filter(c=>Number.isFinite(Number(c.referencePrice))).reduce((s,c)=>s+Number(c.referencePrice)*(Number(c.quantity)||1),0);
+  const values=collection.filter(c=>c.referencePrice!==null&&c.referencePrice!==undefined&&c.referencePrice!==""&&Number.isFinite(Number(c.referencePrice))).reduce((s,c)=>s+Number(c.referencePrice)*(Number(c.quantity)||1),0);
   $("stat-value").textContent=values?money(values):"—";
   $("collection-subtitle").textContent=`${count} ${count===1?"carta":"cartas"} na sua coleção`;
 }
 function tile(c){
   const img=c.image?`<img src="${escapeAttr(c.image)}" alt="${escapeAttr(c.name)}" loading="lazy">`:`<span class="tile-no-image">▧</span>`;
-  const price=Number.isFinite(Number(c.referencePrice))?money(c.referencePrice):"Sem cotação";
-  return `<article class="card-tile"><div class="tile-image">${img}</div><div class="tile-info"><strong title="${escapeAttr(c.name)}">${escapeHtml(c.name)}</strong><div class="tile-meta">${escapeHtml(c.setName||"Coleção não identificada")} · ${escapeHtml(c.localId||"")}</div><div class="tile-bottom"><span class="tile-qty">${Number(c.quantity)||1}x</span><span class="tile-price">${price}</span></div></div></article>`;
+  const hasPrice=c.referencePrice!==null&&c.referencePrice!==undefined&&c.referencePrice!==""&&Number.isFinite(Number(c.referencePrice));
+  const price=hasPrice?money(c.referencePrice):"Sem cotação";
+  const source=hasPrice&&c.priceSource==="MYP Cards"?`<a class="tile-source" href="https://mypcards.com" target="_blank" rel="noopener">Fonte: MYP Cards ↗</a>`:"";
+  return `<article class="card-tile"><div class="tile-image">${img}</div><div class="tile-info"><strong title="${escapeAttr(c.name)}">${escapeHtml(c.name)}</strong><div class="tile-meta">${escapeHtml(c.setName||"Coleção não identificada")} · ${escapeHtml(c.localId||"")}</div><div class="tile-bottom"><span class="tile-qty">${Number(c.quantity)||1}x</span><span class="tile-price">${price}</span></div>${source}</div></article>`;
 }
 function renderRecent(){
   const items=[...collection].sort((a,b)=>b.addedAt-a.addedAt).slice(0,4);
@@ -94,7 +100,9 @@ async function startCamera(){
     $("camera-placeholder").classList.add("hidden");
     $("capture-card").disabled=false;
     $("start-camera").textContent="Parar câmera";
-    liveRecognitionEnabled=true;lastLiveText="";
+    document.body.classList.add("camera-fullscreen");
+    liveRecognitionEnabled=true;lastLiveText="";stableLiveText="";stableLiveCount=0;
+    $("next-live-scan").classList.add("hidden");
     $("recognition-status").textContent="Câmera ativa. Inicializando reconhecimento automático…";
     runLiveRecognition();
   }catch(err){
@@ -104,6 +112,7 @@ async function startCamera(){
 }
 function stopCamera(){
   liveRecognitionEnabled=false;
+  document.body.classList.remove("camera-fullscreen");
   if(scanTimer){clearTimeout(scanTimer);scanTimer=null}
   if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null}
   if($("camera-video")){$("camera-video").srcObject=null;$("camera-video").hidden=true;$("camera-placeholder").classList.remove("hidden");$("capture-card").disabled=true;$("start-camera").textContent="Abrir câmera"}
@@ -156,12 +165,27 @@ async function runLiveRecognition(){
       const result=await worker.recognize(frame);
       const text=(result.data.text||"").trim();
       const signature=normalize(text).replace(/\s/g,"").slice(0,180);
-      if(text.length>=5&&signature&&signature!==lastLiveText){
+      if(text.length>=5&&signature){
         lastLiveText=signature;lastLiveScanAt=Date.now();
         $("ocr-preview").textContent=text;$("ocr-preview").classList.remove("hidden");
-        $("recognition-status").textContent="Texto detectado. Conferindo possíveis cartas…";
-        await searchCandidates(text);
+            const consistent=areOcrReadsConsistent(stableLiveText,text);
+        stableLiveCount=consistent?stableLiveCount+1:1;
+        stableLiveText=text;
+        if(stableLiveCount>=2){
+          $("recognition-status").textContent="Leitura estável. Conferindo a carta…";
+          const found=await searchCandidates(text,{live:true});
+          if(found){
+            liveRecognitionEnabled=false;
+            $("next-live-scan").classList.remove("hidden");
+            $("recognition-status").textContent="Carta localizada. Leitura pausada para evitar trocas. Confira o resultado ou toque em ‘Ler próxima carta’.";
+          }else{
+            stableLiveText="";stableLiveCount=0;
+          }
+        }else{
+          $("recognition-status").textContent="Texto detectado. Confirmando a leitura…";
+        }
       }else if(!text.length){
+        stableLiveText="";stableLiveCount=0;
         $("recognition-status").textContent="Câmera ativa. Aproxime a carta e evite reflexos; procurando texto…";
       }
     }
@@ -169,7 +193,7 @@ async function runLiveRecognition(){
     $("recognition-status").textContent="Reconhecimento contínuo em pausa: "+(err.message||"falha ao processar imagem");
   }finally{
     scanBusy=false;
-    if(liveRecognitionEnabled)scanTimer=setTimeout(runLiveRecognition,2800);
+    if(liveRecognitionEnabled)scanTimer=setTimeout(runLiveRecognition,2600);
   }
 }
 async function identifyImage(dataUrl){
@@ -189,6 +213,22 @@ async function identifyImage(dataUrl){
     $("candidate-list").innerHTML=`<div class="recognition-empty"><strong>Falha no reconhecimento</strong><p>${escapeHtml(err.message||"Erro desconhecido")}</p></div>`;
   }
 }
+function areOcrReadsConsistent(previous,current){
+  if(!previous||!current)return false;
+  const words=s=>new Set(normalize(s).split(" ").filter(w=>w.length>=3));
+  const a=words(previous),b=words(current);
+  if(!a.size||!b.size)return false;
+  let common=0;for(const word of a)if(b.has(word))common++;
+  return common/Math.max(1,Math.min(a.size,b.size))>=0.62;
+}
+function resumeLiveRecognition(){
+  stableLiveText="";stableLiveCount=0;lastLiveText="";
+  $("next-live-scan").classList.add("hidden");
+  $("candidate-list").innerHTML=`<div class="recognition-empty"><span>✧</span><strong>Procurando a próxima carta</strong><p>Centralize uma carta na moldura.</p></div>`;
+  $("recognition-status").textContent="Câmera ativa. Posicione a próxima carta.";
+  if(cameraStream){liveRecognitionEnabled=true;runLiveRecognition()}
+}
+$("next-live-scan").addEventListener("click",resumeLiveRecognition);
 function loadScript(src){return new Promise((resolve,reject)=>{const s=document.createElement("script");s.src=src;s.onload=resolve;s.onerror=()=>reject(new Error("Falha ao carregar o mecanismo OCR"));document.head.appendChild(s)})}
 function normalize(s){return (s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9\s-]/g," ").replace(/\s+/g," ").trim()}
 function levenshtein(a,b){
@@ -219,7 +259,7 @@ async function getCatalogCards(){
   try{localStorage.setItem(cacheKey,JSON.stringify({time:Date.now(),cards:unique}))}catch{}
   return unique;
 }
-async function searchCandidates(ocrText){
+async function searchCandidates(ocrText,options={}){
   const lines=ocrText.split(/\r?\n/).map(x=>normalize(x)).filter(x=>x.length>=4);
   const fullText=` ${normalize(ocrText)} `;
   const numberHints=[...ocrText.matchAll(/\b([0-9]{1,3})\s*\/\s*([0-9]{1,3})\b/g)].map(m=>m[1].replace(/^0+(?=\d)/,""));
@@ -254,7 +294,7 @@ async function searchCandidates(ocrText){
   if(!selected.length){
     $("recognition-status").textContent="Não encontramos uma correspondência segura.";
     $("candidate-list").innerHTML=`<div class="recognition-empty"><strong>Nenhuma correspondência provável</strong><p>Tente aproximar a câmera do nome e do número da carta, melhorar a iluminação ou enviar uma foto mais nítida. A identificação automática ainda é experimental.</p></div>`;
-    return;
+    return false;
   }
   const hasExact=selected.some(c=>c.exactName);
   const hasNumberMatch=selected.some(c=>c.numberMatch);
@@ -267,21 +307,59 @@ async function searchCandidates(ocrText){
   }));
   $("candidate-list").innerHTML=details.map((c,i)=>`<div class="candidate"><img src="${escapeAttr((c.image||"")+(c.image?"/high.webp":""))}" onerror="this.onerror=null;this.src='${escapeAttr((c.image||"")+(c.image?".png":""))}'" alt=""><div class="candidate-info"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.set?.name||"Coleção não informada")} · ${escapeHtml(c.localId||"")}</span><span>${escapeHtml(c.rarity||"Raridade não informada")}${c.numberMatch?" · Número compatível":""}</span></div><button class="secondary-btn" data-candidate="${i}">Selecionar</button></div>`).join("");
   $("candidate-list").querySelectorAll("[data-candidate]").forEach(btn=>btn.addEventListener("click",()=>openAddDialog(details[Number(btn.dataset.candidate)])));
+  return hasExact;
 }
 function openAddDialog(card){
   stopCamera();
+  selectedMypPrice=null;
   const image=(card.image||"")+"/high.webp";
-  $("dialog-content").innerHTML=`<div class="dialog-card"><img src="${escapeAttr(image)}" onerror="this.onerror=null;this.src='${escapeAttr((card.image||"")+".png")}'" alt=""><div class="dialog-fields"><label>Nome<input id="edit-name" value="${escapeAttr(card.name||"")}"></label><label>Coleção<input id="edit-set" value="${escapeAttr(card.set?.name||"")}"></label><label>Número<input id="edit-number" value="${escapeAttr(card.localId||"")}"></label><label>Quantidade<input id="edit-qty" type="number" min="1" value="1"></label><label>Conservação<select id="edit-condition"><option>NM</option><option>LP</option><option>MP</option><option>HP</option><option>DM</option></select></label></div></div><div class="dialog-actions"><button class="secondary-btn" id="cancel-add">Cancelar</button><button class="primary-btn" id="confirm-add">Adicionar à coleção</button></div>`;
+  $("dialog-content").innerHTML=`<div class="dialog-card"><img src="${escapeAttr(image)}" onerror="this.onerror=null;this.src='${escapeAttr((card.image||"")+".png")}'" alt=""><div class="dialog-fields"><label>Nome<input id="edit-name" value="${escapeAttr(card.name||"")}"></label><label>Coleção<input id="edit-set" value="${escapeAttr(card.set?.name||"")}"></label><label>Número<input id="edit-number" value="${escapeAttr(card.localId||"")}"></label><label>Quantidade<input id="edit-qty" type="number" min="1" value="1"></label><label>Conservação<select id="edit-condition"><option>NM</option><option>LP</option><option>MP</option><option>HP</option><option>DM</option></select></label></div></div>
+  <section class="myp-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Consultando preços disponíveis…</div><div id="myp-price-results"></div><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
+  <div class="dialog-actions"><button class="secondary-btn" id="cancel-add">Cancelar</button><button class="primary-btn" id="confirm-add">Adicionar à coleção</button></div>`;
   $("card-dialog").showModal();
   $("cancel-add").onclick=()=>$("card-dialog").close();
   $("confirm-add").onclick=()=>{
     const id=card.id;
     const selectedLang=card.lang||"pt-br";
     const existing=collection.find(c=>c.id===id&&(c.lang||"pt-br")===selectedLang&&c.condition===$("edit-condition").value);
-    if(existing)existing.quantity+=Math.max(1,Number($("edit-qty").value)||1);
-    else collection.push({id,lang:selectedLang,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:$("edit-number").value.trim(),image:card.image?card.image+"/high.webp":"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,addedAt:Date.now(),referencePrice:null});
-    saveCollection();$("card-dialog").close();showToast("Carta adicionada à coleção.");navigate("collection");
+    const quoteData=selectedMypPrice?{referencePrice:selectedMypPrice.min_price??selectedMypPrice.avg_price??null,referenceAvgPrice:selectedMypPrice.avg_price??null,mypInternalCode:selectedMypPrice.internal_code??null,mypCardCode:selectedMypPrice.card_code??null,mypEditionCode:selectedMypPrice.edition_code??null,priceUpdatedAt:Date.now(),priceSource:"MYP Cards"}:{referencePrice:null};
+    if(existing){existing.quantity+=Math.max(1,Number($("edit-qty").value)||1);Object.assign(existing,quoteData)}
+    else collection.push({id,lang:selectedLang,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:$("edit-number").value.trim(),image:card.image?card.image+"/high.webp":"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,addedAt:Date.now(),...quoteData});
+    saveCollection();$("card-dialog").close();showToast(selectedMypPrice?"Carta adicionada com cotação MYP Cards.":"Carta adicionada sem cotação.");navigate("collection");
   };
+  lookupMypPrice(card);
+}
+function cardCodeMatchesMyp(product,card){
+  const local=String(card.localId||"").replace(/^0+(?=\d)/,"");
+  if(!local)return false;
+  const total=String(card.set?.printedTotal||"").replace(/^0+(?=\d)/,"");
+  const code=String(product.card_code||"").toLowerCase().replace(/\s/g,"");
+  const num=local.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  if(total){const tot=total.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");if(new RegExp(`(?:_|-)0*${num}/0*${tot}$`).test(code))return true}
+  return new RegExp(`(?:_|-)0*${num}(?:/\\d+)?$`).test(code);
+}
+async function lookupMypPrice(card){
+  const status=$("myp-quote-status"),results=$("myp-price-results");
+  if(!status||!results)return;
+  const name=card.name||"";
+  try{
+    status.textContent="Consultando o catálogo de preços do MYP Cards…";
+    const response=await requestMyp(`${MYP_API}/pokemon/carta/${encodeURIComponent(name)}`);
+    if(!response.ok){if(response.status===429)throw new Error("Limite de consultas MYP Cards atingido. Aguarde um minuto.");throw new Error(`MYP Cards respondeu com erro HTTP ${response.status}.`)}
+    const data=await response.json();
+    const products=(data.cards||[]).filter(p=>normalize(p.name_pt||p.name_en||"")===normalize(name)||normalize(p.name_en||"")===normalize(name)||normalize(p.name_pt||"")===normalize(name));
+    if(!products.length){status.textContent="O MYP Cards não encontrou esta carta pelo nome. Você ainda pode cadastrá-la sem cotação.";return}
+    const numbered=products.filter(p=>cardCodeMatchesMyp(p,card));
+    const choices=numbered.length?numbered:products;
+    status.textContent=numbered.length?`Encontramos ${numbered.length} impressão(ões) com numeração compatível. Confirme a edição para usar o preço.`:`Encontramos ${products.length} impressão(ões) com esse nome, mas não foi possível confirmar o número. Escolha somente se a edição corresponder.`;
+    results.innerHTML=choices.map((p,i)=>`<button type="button" class="myp-price-choice" data-myp-choice="${i}"><span class="myp-price-choice-main"><strong>${escapeHtml(p.name_pt||p.name_en||name)}</strong><small>${escapeHtml(p.edition_pt||p.edition_en||p.edition_code||"Edição não informada")} · ${escapeHtml(p.card_code||"")}</small></span><span class="myp-price-values">${p.min_price!=null?`<b>${money(p.min_price)}</b><small>menor</small>`:"<b>—</b><small>sem estoque"}${p.avg_price!=null?`<b>${money(p.avg_price)}</b><small>média</small>`:""}</span></button>`).join("");
+    results.querySelectorAll("[data-myp-choice]").forEach(btn=>btn.addEventListener("click",()=>{
+      selectedMypPrice=choices[Number(btn.dataset.mypChoice)];
+      results.querySelectorAll("[data-myp-choice]").forEach(b=>b.classList.toggle("selected",b===btn));
+      status.textContent=selectedMypPrice.min_price!=null?`Cotação selecionada: menor preço ${money(selectedMypPrice.min_price)}.`:selectedMypPrice.avg_price!=null?`Cotação selecionada: preço médio ${money(selectedMypPrice.avg_price)}.`:"Impressão selecionada, mas sem anúncios à venda no momento.";
+    }));
+    if(choices.length===1){results.querySelector("[data-myp-choice]")?.click()}
+  }catch(err){status.textContent=err.message||"Não foi possível consultar o MYP Cards. A carta poderá ser cadastrada sem preço."}
 }
 function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function escapeAttr(s){return escapeHtml(s)}
