@@ -1,4 +1,5 @@
-const API = "https://api.tcgdex.net/v2/pt-br";
+const API_EN = "https://api.tcgdex.net/v2/en";
+const API_PTBR = "https://api.tcgdex.net/v2/pt-br";
 const DB_KEY = "pokecolecao.collection.v1";
 let cameraStream = null;
 let capturedDataUrl = "";
@@ -190,50 +191,81 @@ async function identifyImage(dataUrl){
 }
 function loadScript(src){return new Promise((resolve,reject)=>{const s=document.createElement("script");s.src=src;s.onload=resolve;s.onerror=()=>reject(new Error("Falha ao carregar o mecanismo OCR"));document.head.appendChild(s)})}
 function normalize(s){return (s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9\s-]/g," ").replace(/\s+/g," ").trim()}
-async function searchCandidates(ocrText){
-  const tokens=ocrText.split(/\r?\n/).map(x=>x.trim()).filter(x=>x.length>=3);
-  const nameLine=tokens.sort((a,b)=>b.length-a.length).slice(0,5);
-  let all=[];
-  // TCGdex exposes a multilingual catalogue. Fetch once and keep a browser cache.
-  const cacheKey="pokecolecao.tcgdex.cards.ptbr.v1";
-  try{
-    const cached=localStorage.getItem(cacheKey);
-    if(cached){const parsed=JSON.parse(cached);if(Date.now()-parsed.time<7*864e5)all=parsed.cards}
-  }catch{}
-  if(!all.length){
-    const response=await fetch(`${API}/cards`);
-    if(!response.ok)throw new Error("Catálogo TCGdex indisponível.");
-    all=await response.json();
-    try{localStorage.setItem(cacheKey,JSON.stringify({time:Date.now(),cards:all}))}catch{}
+function levenshtein(a,b){
+  if(a===b)return 0;if(!a)return b.length;if(!b)return a.length;
+  let prev=Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=1;i<=a.length;i++){
+    const row=[i];
+    for(let j=1;j<=b.length;j++)row[j]=Math.min(row[j-1]+1,prev[j]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));
+    prev=row;
   }
-  const normalizedLines=nameLine.map(normalize);
-  const numberHints=[...ocrText.matchAll(/\b(\d{1,3})\s*\/\s*(\d{1,3})\b/g)].map(m=>m[1]);
+  return prev[b.length];
+}
+async function getCatalogCards(){
+  const cacheKey="pokecolecao.tcgdex.cards.multilang.v2";
+  try{
+    const cached=JSON.parse(localStorage.getItem(cacheKey)||"null");
+    if(cached?.cards?.length&&Date.now()-cached.time<7*864e5)return cached.cards;
+  }catch{}
+  // O catálogo pt-BR atual é voltado principalmente ao Pokémon TCG Pocket.
+  // O catálogo EN contém o acervo internacional de cartas físicas e digitais.
+  const results=await Promise.allSettled([
+    fetch(`${API_EN}/cards`).then(r=>{if(!r.ok)throw new Error("Catálogo internacional indisponível");return r.json()}).then(cards=>cards.map(c=>({...c,lang:"en"}))),
+    fetch(`${API_PTBR}/cards`).then(r=>{if(!r.ok)throw new Error("Catálogo pt-BR indisponível");return r.json()}).then(cards=>cards.map(c=>({...c,lang:"pt-br"})))
+  ]);
+  const cards=results.filter(r=>r.status==="fulfilled").flatMap(r=>r.value);
+  if(!cards.length)throw new Error("Não foi possível carregar os catálogos TCGdex.");
+  const unique=[...new Map(cards.map(c=>[`${c.lang}:${c.id}`,c])).values()];
+  try{localStorage.setItem(cacheKey,JSON.stringify({time:Date.now(),cards:unique}))}catch{}
+  return unique;
+}
+async function searchCandidates(ocrText){
+  const lines=ocrText.split(/\r?\n/).map(x=>normalize(x)).filter(x=>x.length>=4);
+  const fullText=` ${normalize(ocrText)} `;
+  const numberHints=[...ocrText.matchAll(/\b([0-9]{1,3})\s*\/\s*([0-9]{1,3})\b/g)].map(m=>m[1].replace(/^0+(?=\d)/,""));
+  const all=await getCatalogCards();
   const ranked=all.map(card=>{
-    const n=normalize(card.name);
-    let score=0;
-    for(const line of normalizedLines){
-      if(line===n)score=Math.max(score,100);
-      else if(line.includes(n)||n.includes(line))score=Math.max(score,Math.min(90,30+n.length));
-      else{
-        const words=n.split(" ").filter(w=>w.length>2);
-        const hits=words.filter(w=>line.includes(w)).length;
-        score=Math.max(score,words.length?hits/words.length*65:0);
+    const name=normalize(card.name);
+    if(!name)return null;
+    const paddedName=` ${name} `;
+    const exactInText=fullText.includes(paddedName);
+    const exactLine=lines.some(line=>line===name);
+    let fuzzy=0;
+    if(!exactInText&&!exactLine&&name.length>=6){
+      for(const line of lines){
+        // Só tolera pequenos erros de OCR em linhas de tamanho semelhante ao nome.
+        if(Math.abs(line.length-name.length)<=2){
+          const distance=levenshtein(line,name);
+          if(distance<=1)fuzzy=Math.max(fuzzy,78);
+          else if(distance===2&&name.length>=9)fuzzy=Math.max(fuzzy,58);
+        }
       }
     }
+    let score=exactLine?145:exactInText?130:fuzzy;
     const local=String(card.localId||"").replace(/^0+(?=\d)/,"");
-    if(local&&numberHints.some(n=>n.replace(/^0+(?=\d)/,"")===local))score+=24;
-    return {...card,score};
-  }).filter(c=>c.score>=35).sort((a,b)=>b.score-a.score).slice(0,8);
-  if(!ranked.length){
+    const numberMatch=!!(local&&numberHints.includes(local));
+    if(numberMatch)score+=110;
+    return {...card,score,numberMatch,exactName:exactInText||exactLine};
+  }).filter(Boolean).filter(c=>c.score>=58);
+  ranked.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name)||String(a.localId).localeCompare(String(b.localId),undefined,{numeric:true}));
+  // Se o OCR leu o nome mas não o número, mostramos impressões do mesmo Pokémon
+  // sem fingir que sabemos qual delas é a correta.
+  const selected=ranked.slice(0,8);
+  if(!selected.length){
     $("recognition-status").textContent="Não encontramos uma correspondência segura.";
-    $("candidate-list").innerHTML=`<div class="recognition-empty"><strong>Nenhuma correspondência provável</strong><p>Tente aproximar a câmera do nome da carta, melhorar a iluminação ou enviar uma foto mais nítida. A identificação automática ainda é experimental.</p></div>`;
+    $("candidate-list").innerHTML=`<div class="recognition-empty"><strong>Nenhuma correspondência provável</strong><p>Tente aproximar a câmera do nome e do número da carta, melhorar a iluminação ou enviar uma foto mais nítida. A identificação automática ainda é experimental.</p></div>`;
     return;
   }
-  $("recognition-status").textContent=`Encontramos ${ranked.length} possíveis correspondências. Confirme a impressão correta.`;
-  const details=await Promise.all(ranked.slice(0,6).map(async brief=>{
-    try{const r=await fetch(`${API}/cards/${encodeURIComponent(brief.id)}`);return r.ok?await r.json():brief}catch{return brief}
+  const hasExact=selected.some(c=>c.exactName);
+  const hasNumberMatch=selected.some(c=>c.numberMatch);
+  $("recognition-status").textContent=hasExact
+    ? (numberHints.length&&!hasNumberMatch?"Nome reconhecido, mas o número não coincidiu. Confira as diferentes impressões abaixo.":hasNumberMatch?"Nome e número compatíveis encontrados. Confira a imagem antes de adicionar.":"Nome reconhecido. Existem diferentes impressões; confira coleção e número.")
+    :"Possíveis nomes semelhantes encontrados. Confirme cuidadosamente a carta.";
+  const details=await Promise.all(selected.slice(0,8).map(async brief=>{
+    const base=brief.lang==="pt-br"?API_PTBR:API_EN;
+    try{const r=await fetch(`${base}/cards/${encodeURIComponent(brief.id)}`);return r.ok?{...(await r.json()),lang:brief.lang,numberMatch:brief.numberMatch}:brief}catch{return brief}
   }));
-  $("candidate-list").innerHTML=details.map((c,i)=>`<div class="candidate"><img src="${escapeAttr((c.image||"")+"/high.webp")}" onerror="this.onerror=null;this.src='${escapeAttr((c.image||"")+".png")}'" alt=""><div class="candidate-info"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.set?.name||"Coleção não informada")} · ${escapeHtml(c.localId||"")}</span><span>${escapeHtml(c.rarity||"Raridade não informada")}</span></div><button class="secondary-btn" data-candidate="${i}">Selecionar</button></div>`).join("");
+  $("candidate-list").innerHTML=details.map((c,i)=>`<div class="candidate"><img src="${escapeAttr((c.image||"")+(c.image?"/high.webp":""))}" onerror="this.onerror=null;this.src='${escapeAttr((c.image||"")+(c.image?".png":""))}'" alt=""><div class="candidate-info"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.set?.name||"Coleção não informada")} · ${escapeHtml(c.localId||"")}</span><span>${escapeHtml(c.rarity||"Raridade não informada")}${c.numberMatch?" · Número compatível":""}</span></div><button class="secondary-btn" data-candidate="${i}">Selecionar</button></div>`).join("");
   $("candidate-list").querySelectorAll("[data-candidate]").forEach(btn=>btn.addEventListener("click",()=>openAddDialog(details[Number(btn.dataset.candidate)])));
 }
 function openAddDialog(card){
@@ -244,9 +276,10 @@ function openAddDialog(card){
   $("cancel-add").onclick=()=>$("card-dialog").close();
   $("confirm-add").onclick=()=>{
     const id=card.id;
-    const existing=collection.find(c=>c.id===id&&c.condition===$("edit-condition").value);
+    const selectedLang=card.lang||"pt-br";
+    const existing=collection.find(c=>c.id===id&&(c.lang||"pt-br")===selectedLang&&c.condition===$("edit-condition").value);
     if(existing)existing.quantity+=Math.max(1,Number($("edit-qty").value)||1);
-    else collection.push({id,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:$("edit-number").value.trim(),image:card.image?card.image+"/high.webp":"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,addedAt:Date.now(),referencePrice:null});
+    else collection.push({id,lang:selectedLang,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:$("edit-number").value.trim(),image:card.image?card.image+"/high.webp":"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,addedAt:Date.now(),referencePrice:null});
     saveCollection();$("card-dialog").close();showToast("Carta adicionada à coleção.");navigate("collection");
   };
 }
