@@ -2,6 +2,12 @@ const API = "https://api.tcgdex.net/v2/pt-br";
 const DB_KEY = "pokecolecao.collection.v1";
 let cameraStream = null;
 let capturedDataUrl = "";
+let scanTimer = null;
+let scanBusy = false;
+let ocrWorker = null;
+let lastLiveText = "";
+let lastLiveScanAt = 0;
+let liveRecognitionEnabled = false;
 let collection = loadCollection();
 let toastTimer;
 const MYP_LIMIT = 10;
@@ -80,43 +86,105 @@ $("sort-collection").addEventListener("change",renderCollection);
 async function startCamera(){
   try{
     stopCamera();
-    cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
-    $("camera-video").srcObject=cameraStream;
-    $("camera-video").hidden=false;
+    if(!navigator.mediaDevices?.getUserMedia)throw new Error("Este navegador não oferece acesso à câmera.");
+    cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false});
+    const video=$("camera-video");video.srcObject=cameraStream;video.hidden=false;
+    await video.play();
     $("camera-placeholder").classList.add("hidden");
     $("capture-card").disabled=false;
-    $("recognition-status").textContent="Câmera ativa. Enquadre uma carta e capture.";
-  }catch(err){showToast("Não foi possível abrir a câmera. Verifique a permissão.");$("recognition-status").textContent="Câmera indisponível: "+err.message}
+    $("start-camera").textContent="Parar câmera";
+    liveRecognitionEnabled=true;lastLiveText="";
+    $("recognition-status").textContent="Câmera ativa. Inicializando reconhecimento automático…";
+    runLiveRecognition();
+  }catch(err){
+    stopCamera();showToast("Não foi possível abrir a câmera. Verifique a permissão.");
+    $("recognition-status").textContent="Câmera indisponível: "+err.message;
+  }
 }
-function stopCamera(){if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null}if($("camera-video")){$("camera-video").srcObject=null;$("camera-video").hidden=true;$("camera-placeholder").classList.remove("hidden");$("capture-card").disabled=true}}
-$("start-camera").addEventListener("click",startCamera);
+function stopCamera(){
+  liveRecognitionEnabled=false;
+  if(scanTimer){clearTimeout(scanTimer);scanTimer=null}
+  if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null}
+  if($("camera-video")){$("camera-video").srcObject=null;$("camera-video").hidden=true;$("camera-placeholder").classList.remove("hidden");$("capture-card").disabled=true;$("start-camera").textContent="Abrir câmera"}
+  scanBusy=false;
+}
+$("start-camera").addEventListener("click",()=>cameraStream?stopCamera():startCamera());
 $("capture-card").addEventListener("click",()=>{
   const v=$("camera-video"),c=$("capture-canvas");
   if(!v.videoWidth){showToast("Aguarde a câmera iniciar.");return}
   c.width=v.videoWidth;c.height=v.videoHeight;c.getContext("2d").drawImage(v,0,0);
-  capturedDataUrl=c.toDataURL("image/jpeg",.88);
+  capturedDataUrl=c.toDataURL("image/jpeg",.9);
   identifyImage(capturedDataUrl);
 });
 $("photo-upload").addEventListener("change",async e=>{
   const file=e.target.files?.[0];if(!file)return;
   const reader=new FileReader();reader.onload=()=>{capturedDataUrl=reader.result;identifyImage(capturedDataUrl)};reader.readAsDataURL(file);e.target.value="";
 });
-
-async function identifyImage(dataUrl){
-  $("recognition-status").textContent="Lendo o texto da carta…";
-  $("candidate-list").innerHTML=`<div class="recognition-empty"><span>◌</span><strong>Processando imagem</strong><p>O reconhecimento pode levar alguns segundos.</p></div>`;
+async function getOcrWorker(){
+  if(ocrWorker)return ocrWorker;
+  if(!window.Tesseract)await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
+  $("recognition-status").textContent="Preparando o reconhecimento local (primeiro uso)…";
+  ocrWorker=await Tesseract.createWorker("por+eng",1,{logger:m=>{
+    if(m.status==="recognizing text")$("recognition-status").textContent=`Lendo carta: ${Math.round((m.progress||0)*100)}%`;
+  }});
+  return ocrWorker;
+}
+function makeLiveFrame(){
+  const video=$("camera-video"),canvas=$("capture-canvas");
+  if(!video.videoWidth||!video.videoHeight)return null;
+  // Recorte central aproximado da moldura visual para reduzir o fundo ao redor da carta.
+  const cardRatio=0.714; // largura/altura aproximada de uma carta Pokémon padrão
+  let sw=Math.min(video.videoWidth*.68,video.videoHeight*.86*cardRatio);
+  let sh=sw/cardRatio;
+  if(sh>video.videoHeight*.86){sh=video.videoHeight*.86;sw=sh*cardRatio}
+  sw=Math.round(sw);sh=Math.round(sh);
+  const sx=Math.max(0,Math.round((video.videoWidth-sw)/2)),sy=Math.max(0,Math.round((video.videoHeight-sh)/2));
+  canvas.width=480;canvas.height=Math.round(480/cardRatio);
+  const ctx=canvas.getContext("2d",{willReadFrequently:true});
+  ctx.drawImage(video,sx,sy,sw,sh,0,0,canvas.width,canvas.height);
+  return canvas;
+}
+async function runLiveRecognition(){
+  if(!liveRecognitionEnabled||scanBusy)return;
+  scanBusy=true;
   try{
-    if(!window.Tesseract){
-      await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
+    const frame=makeLiveFrame();
+    if(frame){
+      const worker=await getOcrWorker();
+      if(!liveRecognitionEnabled)return;
+      const result=await worker.recognize(frame);
+      const text=(result.data.text||"").trim();
+      const signature=normalize(text).replace(/\s/g,"").slice(0,180);
+      if(text.length>=5&&signature&&signature!==lastLiveText){
+        lastLiveText=signature;lastLiveScanAt=Date.now();
+        $("ocr-preview").textContent=text;$("ocr-preview").classList.remove("hidden");
+        $("recognition-status").textContent="Texto detectado. Conferindo possíveis cartas…";
+        await searchCandidates(text);
+      }else if(!text.length){
+        $("recognition-status").textContent="Câmera ativa. Aproxime a carta e evite reflexos; procurando texto…";
+      }
     }
-    const result=await Tesseract.recognize(dataUrl,"por+eng",{logger:m=>{if(m.status==="recognizing text")$("recognition-status").textContent=`Lendo texto: ${Math.round((m.progress||0)*100)}%`}});
+  }catch(err){
+    $("recognition-status").textContent="Reconhecimento contínuo em pausa: "+(err.message||"falha ao processar imagem");
+  }finally{
+    scanBusy=false;
+    if(liveRecognitionEnabled)scanTimer=setTimeout(runLiveRecognition,2800);
+  }
+}
+async function identifyImage(dataUrl){
+  $("recognition-status").textContent="Analisando imagem…";
+  $("candidate-list").innerHTML=`<div class="recognition-empty"><span>◌</span><strong>Processando imagem</strong><p>O reconhecimento local pode levar alguns segundos.</p></div>`;
+  try{
+    const worker=await getOcrWorker();
+    const result=await worker.recognize(dataUrl);
     const text=result.data.text||"";
     $("ocr-preview").textContent=text||"Nenhum texto reconhecido.";
     $("ocr-preview").classList.remove("hidden");
     $("recognition-status").textContent="Texto extraído. Procurando correspondências no catálogo…";
+    lastLiveText=normalize(text).replace(/\s/g,"").slice(0,180);
     await searchCandidates(text);
   }catch(err){
-    $("recognition-status").textContent="Não foi possível concluir o reconhecimento. Você pode tentar outra foto com mais luz.";
+    $("recognition-status").textContent="Não foi possível concluir o reconhecimento. Tente melhorar a iluminação e enquadrar a carta inteira.";
     $("candidate-list").innerHTML=`<div class="recognition-empty"><strong>Falha no reconhecimento</strong><p>${escapeHtml(err.message||"Erro desconhecido")}</p></div>`;
   }
 }
@@ -139,6 +207,7 @@ async function searchCandidates(ocrText){
     try{localStorage.setItem(cacheKey,JSON.stringify({time:Date.now(),cards:all}))}catch{}
   }
   const normalizedLines=nameLine.map(normalize);
+  const numberHints=[...ocrText.matchAll(/\b(\d{1,3})\s*\/\s*(\d{1,3})\b/g)].map(m=>m[1]);
   const ranked=all.map(card=>{
     const n=normalize(card.name);
     let score=0;
@@ -151,6 +220,8 @@ async function searchCandidates(ocrText){
         score=Math.max(score,words.length?hits/words.length*65:0);
       }
     }
+    const local=String(card.localId||"").replace(/^0+(?=\d)/,"");
+    if(local&&numberHints.some(n=>n.replace(/^0+(?=\d)/,"")===local))score+=24;
     return {...card,score};
   }).filter(c=>c.score>=35).sort((a,b)=>b.score-a.score).slice(0,8);
   if(!ranked.length){
@@ -166,6 +237,7 @@ async function searchCandidates(ocrText){
   $("candidate-list").querySelectorAll("[data-candidate]").forEach(btn=>btn.addEventListener("click",()=>openAddDialog(details[Number(btn.dataset.candidate)])));
 }
 function openAddDialog(card){
+  stopCamera();
   const image=(card.image||"")+"/high.webp";
   $("dialog-content").innerHTML=`<div class="dialog-card"><img src="${escapeAttr(image)}" onerror="this.onerror=null;this.src='${escapeAttr((card.image||"")+".png")}'" alt=""><div class="dialog-fields"><label>Nome<input id="edit-name" value="${escapeAttr(card.name||"")}"></label><label>Coleção<input id="edit-set" value="${escapeAttr(card.set?.name||"")}"></label><label>Número<input id="edit-number" value="${escapeAttr(card.localId||"")}"></label><label>Quantidade<input id="edit-qty" type="number" min="1" value="1"></label><label>Conservação<select id="edit-condition"><option>NM</option><option>LP</option><option>MP</option><option>HP</option><option>DM</option></select></label></div></div><div class="dialog-actions"><button class="secondary-btn" id="cancel-add">Cancelar</button><button class="primary-btn" id="confirm-add">Adicionar à coleção</button></div>`;
   $("card-dialog").showModal();
