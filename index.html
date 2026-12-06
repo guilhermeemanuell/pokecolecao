@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#111318">
+  <meta name="description" content="Organize sua coleção Pokémon TCG.">
+  <title>PokéColeção</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" data-page="home">
+        <span class="brand-mark">P</span><span>Poké<span class="brand-accent">Coleção</span></span>
+      </a>
+      <nav class="side-nav">
+        <button class="nav-item active" data-page="home"><span>▦</span> Visão geral</button>
+        <button class="nav-item" data-page="scanner"><span>⌗</span> Scanner</button>
+        <button class="nav-item" data-page="collection"><span>▤</span> Minha coleção</button>
+        <button class="nav-item" data-page="value"><span>↗</span> Valorização</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <span class="online-dot"></span> Dados salvos neste dispositivo
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">POKÉMON TRADING CARD GAME</div>
+          <h1 id="page-title">Visão geral</h1>
+        </div>
+        <button class="primary-btn" id="quick-scan">＋ Escanear carta</button>
+      </header>
+
+      <section class="page active" id="page-home">
+        <div class="welcome-row">
+          <div>
+            <h2>Sua coleção, <span class="gradient-text">em um só lugar.</span></h2>
+            <p>Organize suas cartas e acompanhe o valor da sua coleção.</p>
+          </div>
+          <div class="pokeball-art" aria-hidden="true"><span></span></div>
+        </div>
+
+        <div class="stats-grid">
+          <article class="stat-card">
+            <div class="stat-label">Cartas cadastradas</div>
+            <div class="stat-value" id="stat-cards">0</div>
+            <div class="stat-foot">Unidades na coleção</div>
+          </article>
+          <article class="stat-card featured">
+            <div class="stat-label">Valor estimado</div>
+            <div class="stat-value" id="stat-value">—</div>
+            <div class="stat-foot">Com base nas cotações disponíveis</div>
+          </article>
+          <article class="stat-card">
+            <div class="stat-label">Cartas diferentes</div>
+            <div class="stat-value" id="stat-unique">0</div>
+            <div class="stat-foot">Impressões cadastradas</div>
+          </article>
+        </div>
+
+        <div class="section-heading">
+          <div><h3>Adicionadas recentemente</h3><p>Suas últimas cartas cadastradas</p></div>
+          <button class="text-btn" data-page="collection">Ver coleção →</button>
+        </div>
+        <div class="card-grid compact-grid" id="recent-grid">
+          <div class="empty-state"><div class="empty-icon">▧</div><strong>Sua coleção começa aqui</strong><span>Escaneie sua primeira carta para adicioná-la.</span><button class="primary-btn" data-page="scanner">Abrir scanner</button></div>
+        </div>
+      </section>
+
+      <section class="page" id="page-scanner">
+        <div class="scanner-layout">
+          <div class="scanner-panel">
+            <div class="section-heading no-margin"><div><h3>Scanner de cartas</h3><p>Enquadre a carta inteira dentro da área indicada.</p></div><span class="live-pill">CÂMERA</span></div>
+            <div class="api-limit-panel" aria-live="polite">
+              <div class="api-limit-top"><div><span class="api-limit-label">CONSULTAS DE PREÇO · MYP CARDS</span><strong id="myp-count">0/10</strong></div><div class="api-timer"><span>Próxima liberação</span><strong id="myp-countdown">—</strong></div></div>
+              <div class="api-limit-track" id="myp-progress" aria-label="Consultas utilizadas"><span id="myp-progress-fill"></span></div>
+              <div class="api-limit-foot"><span id="myp-limit-status">Até 10 consultas a cada 60 segundos</span><a href="https://mypcards.com" target="_blank" rel="noopener">Preços via MYP Cards ↗</a></div>
+            </div>
+            <div class="camera-stage" id="camera-stage">
+              <video id="camera-video" autoplay playsinline muted></video>
+              <canvas id="capture-canvas" hidden></canvas>
+              <div class="camera-placeholder" id="camera-placeholder">
+                <div class="camera-symbol">⌗</div>
+                <strong>Pronto para identificar</strong>
+                <span>Use a câmera traseira para obter uma imagem mais nítida.</span>
+              </div>
+              <div class="scan-frame"><i></i><i></i><i></i><i></i></div>
+            </div>
+            <div class="camera-actions">
+              <button class="secondary-btn" id="start-camera">Abrir câmera</button>
+              <button class="primary-btn" id="capture-card" disabled>Capturar e identificar</button>
+              <label class="upload-btn">Enviar foto <input type="file" id="photo-upload" accept="image/*" capture="environment" hidden></label>
+            </div>
+            <p class="hint">A câmera exige HTTPS ou localhost. A foto é processada no navegador e não é enviada para um servidor por este protótipo.</p>
+          </div>
+          <div class="recognition-panel">
+            <div class="section-heading no-margin"><div><h3>Identificação</h3><p>Resultado do reconhecimento</p></div></div>
+            <div id="recognition-status" class="recognition-status">Aguardando uma captura.</div>
+            <div id="ocr-preview" class="ocr-preview hidden"></div>
+            <div id="candidate-list" class="candidate-list">
+              <div class="recognition-empty"><span>✧</span><strong>Nenhuma carta identificada</strong><p>Depois da captura, vamos ler o texto e procurar possíveis correspondências no catálogo.</p></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="page" id="page-collection">
+        <div class="section-heading collection-heading">
+          <div><h3>Todas as cartas</h3><p id="collection-subtitle">0 cartas na sua coleção</p></div>
+          <div class="collection-tools"><input id="collection-search" class="search-input" placeholder="Buscar na coleção..." type="search"><select id="sort-collection" class="select-input"><option value="recent">Mais recentes</option><option value="name">Nome A–Z</option></select></div>
+        </div>
+        <div class="card-grid" id="collection-grid">
+          <div class="empty-state"><div class="empty-icon">▧</div><strong>Nenhuma carta por enquanto</strong><span>Use o scanner para começar seu inventário.</span></div>
+        </div>
+      </section>
+
+      <section class="page" id="page-value">
+        <div class="section-heading"><div><h3>Valorização da coleção</h3><p>Acompanhe as cotações registradas para suas cartas.</p></div></div>
+        <div class="value-empty">
+          <div class="value-icon">↗</div>
+          <h3>Seu histórico começa com a primeira cotação</h3>
+          <p>A integração de preços será ativada após validarmos a fonte brasileira e suas condições de acesso. Nenhum preço fictício será exibido como cotação real.</p>
+          <a href="https://mypcards.com/acesso-api" target="_blank" rel="noopener">Solicitar acesso à API do MYP Cards ↗</a>
+        </div>
+      </section>
+
+      <footer class="app-footer"><span>PokéColeção · Projeto em desenvolvimento</span><span>Catálogo: <a href="https://tcgdex.dev/" target="_blank" rel="noopener">TCGdex</a></span></footer>
+    </main>
+  </div>
+
+  <nav class="mobile-nav">
+    <button class="active" data-page="home"><span>▦</span>Início</button>
+    <button data-page="scanner"><span>⌗</span>Scanner</button>
+    <button data-page="collection"><span>▤</span>Coleção</button>
+    <button data-page="value"><span>↗</span>Valor</button>
+  </nav>
+
+  <dialog id="card-dialog" class="card-dialog">
+    <form method="dialog" class="dialog-top"><span>Confirmar carta</span><button class="icon-btn" aria-label="Fechar">✕</button></form>
+    <div id="dialog-content"></div>
+  </dialog>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="js/app.js"></script>
+</body>
+</html>
