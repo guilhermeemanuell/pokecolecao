@@ -75,7 +75,7 @@
       <section class="page" id="page-scanner">
         <div class="scanner-layout">
           <div class="scanner-panel">
-            <div class="section-heading no-margin"><div><h3>Scanner de cartas</h3><p>Enquadre a carta inteira dentro da área indicada.</p></div><span class="live-pill">CÂMERA</span></div>
+            <div class="section-heading no-margin"><div><h3>Scanner de cartas</h3><p>Centralize a carta na moldura. A identificação acontece automaticamente.</p></div><span class="live-pill">CÂMERA</span></div>
             <div class="api-limit-panel" aria-live="polite">
               <div class="api-limit-top"><div><span class="api-limit-label">CONSULTAS DE PREÇO · MYP CARDS</span><strong id="myp-count">0/10</strong></div><div class="api-timer"><span>Próxima liberação</span><strong id="myp-countdown">—</strong></div></div>
               <div class="api-limit-track" id="myp-progress" aria-label="Consultas utilizadas"><span id="myp-progress-fill"></span></div>
@@ -86,24 +86,24 @@
               <canvas id="capture-canvas" hidden></canvas>
               <div class="camera-placeholder" id="camera-placeholder">
                 <div class="camera-symbol">⌗</div>
-                <strong>Pronto para identificar</strong>
-                <span>Use a câmera traseira para obter uma imagem mais nítida.</span>
+                <strong>Pronto para reconhecer</strong>
+                <span>Abra a câmera e mantenha a carta inteira dentro da moldura.</span>
               </div>
               <div class="scan-frame"><i></i><i></i><i></i><i></i></div>
             </div>
             <div class="camera-actions">
               <button class="secondary-btn" id="start-camera">Abrir câmera</button>
-              <button class="primary-btn" id="capture-card" disabled>Capturar e identificar</button>
+              <button class="primary-btn" id="capture-card" disabled>Identificar agora</button>
               <label class="upload-btn">Enviar foto <input type="file" id="photo-upload" accept="image/*" capture="environment" hidden></label>
             </div>
             <p class="hint">A câmera exige HTTPS ou localhost. A foto é processada no navegador e não é enviada para um servidor por este protótipo.</p>
           </div>
           <div class="recognition-panel">
             <div class="section-heading no-margin"><div><h3>Identificação</h3><p>Resultado do reconhecimento</p></div></div>
-            <div id="recognition-status" class="recognition-status">Aguardando uma captura.</div>
+            <div id="recognition-status" class="recognition-status">Aguardando a câmera. A identificação será automática.</div>
             <div id="ocr-preview" class="ocr-preview hidden"></div>
             <div id="candidate-list" class="candidate-list">
-              <div class="recognition-empty"><span>✧</span><strong>Nenhuma carta identificada</strong><p>Depois da captura, vamos ler o texto e procurar possíveis correspondências no catálogo.</p></div>
+              <div class="recognition-empty"><span>✧</span><strong>Nenhuma carta identificada</strong><p>Quando a câmera reconhecer uma carta, as melhores correspondências aparecerão aqui.</p></div>
             </div>
           </div>
         </div>
@@ -129,7 +129,7 @@
         </div>
       </section>
 
-      <footer class="app-footer"><span>PokéColeção · Projeto em desenvolvimento</span><span>Catálogo: <a href="https://tcgdex.dev/" target="_blank" rel="noopener">TCGdex</a></span></footer>
+      <footer class="app-footer"><span>PokéColeção · Reconhecimento local experimental</span><span>Catálogo: <a href="https://tcgdex.dev/" target="_blank" rel="noopener">TCGdex</a></span></footer>
     </main>
   </div>
 
