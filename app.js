@@ -120,6 +120,222 @@ function exportCollection(){
   showToast(`collection.json exportado com ${data.length} ${data.length===1?"carta":"cartas"}.`);
 }
 
+
+// ==================== v15: importação de CSV ====================
+// O CSV é reconhecido no catálogo TCGdex e cotado nesta ordem:
+// (1) prices.json do GitHub Actions; (2) ao vivo via proxy/MYP, com fila
+// sequencial e ~7s entre consultas (limite gratuito de 10/min); (3) preço
+// manual da linha; (4) "Sem cotação". Nenhum preço é inventado.
+const CSV_LIVE_DELAY_MS=7000;
+function parseCsvText(text){
+  const clean=String(text||"").replace(/^\uFEFF/,"").replace(/\r\n/g,"\n").replace(/\r/g,"\n");
+  const lines=clean.split("\n").filter(l=>l.trim()!=="");
+  if(!lines.length)return [];
+  const countOutsideQuotes=(line,ch)=>{let n=0,inQ=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"')inQ=!inQ;else if(c===ch&&!inQ)n++}return n};
+  const delim=countOutsideQuotes(lines[0],";")>countOutsideQuotes(lines[0],",")?";":",";
+  const rows=[];let row=[],field="",inQ=false;
+  for(let i=0;i<clean.length;i++){
+    const c=clean[i];
+    if(inQ){
+      if(c==='"'){if(clean[i+1]==='"'){field+='"';i++}else inQ=false}
+      else field+=c;
+    }else if(c==='"'&&field===""){inQ=true}
+    else if(c===delim){row.push(field);field=""}
+    else if(c==="\n"){row.push(field);rows.push(row);row=[];field=""}
+    else field+=c;
+  }
+  if(field!==""||row.length){row.push(field);rows.push(row)}
+  return rows.filter(r=>r.some(v=>String(v||"").trim()!==""));
+}
+const CSV_HEADER_MAP={nome:"name",name:"name",carta:"name",card:"name",colecao:"setName",set:"setName",expansao:"setName",edicao:"setName",edition:"setName",serie:"setName",numero:"localId",number:"localId",localid:"localId",quantidade:"quantity",quantity:"quantity",qty:"quantity",qtd:"quantity",condicao:"condition",condition:"condition",estado:"condition",idioma:"lang",language:"lang",lang:"lang",preco:"manualPrice",precomanual:"manualPrice",price:"manualPrice",valor:"manualPrice"};
+function parseCsvRows(text){
+  const raw=parseCsvText(text);
+  if(!raw.length)return [];
+  const headerKey=h=>CSV_HEADER_MAP[normalize(h).replace(/[\s_]+/g,"")]||null;
+  const first=raw[0].map(headerKey);
+  const hasHeader=first.some(k=>k==="name")||first.filter(Boolean).length>=2;
+  const rows=hasHeader?raw.slice(1):raw;
+  const colMap=hasHeader?first:null;
+  // Preço no CSV: aceita "12,50" e "1.234,56" (BR) e "12.5" (decimal com ponto).
+  // Ponto só é separador de milhar quando há vírgula, vários pontos, ou
+  // exatamente 3 dígitos depois dele ("1.234" = 1234).
+  const parsePrice=v=>{const s=String(v??"").trim().replace(/\s/g,"");if(!s)return null;let n;
+    if(s.includes(","))n=parseFloat(s.replace(/\./g,"").replace(",","."));
+    else if((s.match(/\./g)||[]).length>1)n=parseFloat(s.replace(/\./g,""));
+    else if(/^\d+\.\d{3}$/.test(s))n=parseFloat(s.replace(".",""));
+    else n=parseFloat(s);
+    return Number.isFinite(n)&&n>=0?n:null};
+  return rows.map(cells=>{
+    const get=f=>{if(!colMap)return "";const i=colMap.indexOf(f);return i>=0?(cells[i]??""):""};
+    const pos=hasHeader?null:cells;
+    const name=(hasHeader?get("name"):pos[0]||"").trim();
+    const setName=(hasHeader?get("setName"):pos[1]||"").trim();
+    const localId=(hasHeader?get("localId"):pos[2]||"").trim();
+    const qRaw=hasHeader?get("quantity"):pos[3]||"";
+    const q=Math.floor(Number(String(qRaw).replace(",",".")));
+    const condRaw=(hasHeader?get("condition"):pos[4]||"").trim().toUpperCase();
+    const langRaw=(hasHeader?get("lang"):pos[5]||"").trim().toLowerCase();
+    return {name,setName,localId,quantity:Number.isFinite(q)&&q>0?q:1,condition:["NM","LP","MP","HP","DM"].includes(condRaw)?condRaw:"NM",lang:langRaw.startsWith("en")?"en":"pt-br",manualPrice:parsePrice(hasHeader?get("manualPrice"):"")};
+  }).filter(r=>r.name);
+}
+function buildCsvCatalogIndex(cards){
+  const byId=new Map();
+  for(const c of cards||[]){
+    if(!c||!c.id)continue;
+    let e=byId.get(c.id);
+    if(!e){e={id:c.id,localIds:new Set(),names:new Map()};byId.set(c.id,e)}
+    if(c.localId)e.localIds.add(stripZeros(c.localId));
+    if(c.name)e.names.set(c.lang||"en",c.name);
+  }
+  const byName=new Map();
+  for(const e of byId.values()){
+    for(const n of e.names.values()){
+      const k=normalize(n);if(!k)continue;
+      if(!byName.has(k))byName.set(k,[]);
+      byName.get(k).push(e);
+    }
+  }
+  return {byId,byName};
+}
+function scoreCsvName(entry,nameNorm){
+  let best=0;
+  for(const n of entry.names.values()){
+    const nn=normalize(n);
+    if(!nn)continue;
+    if(nn===nameNorm)return 100;
+    const d=levenshtein(nn,nameNorm);
+    if(d===1&&nn.length>=6)best=Math.max(best,80);
+    else if(d===2&&nn.length>=9)best=Math.max(best,65);
+  }
+  return best;
+}
+async function recognizeCsvRow(row,index){
+  const nameNorm=normalize(row.name);
+  if(!nameNorm)return null;
+  const entries=index.byName.get(nameNorm)||[];
+  if(entries.length)return pickCsvEntry(entries,row,100);
+  // Sem nome exato: aproximação forte (distância 1 ou 2, nome longo).
+  let best=null,bestScore=0;
+  for(const [k,list] of index.byName){
+    if(k[0]!==nameNorm[0]||Math.abs(k.length-nameNorm.length)>2)continue;
+    const d=levenshtein(k,nameNorm);
+    const s=d===1&&k.length>=6?80:d===2&&k.length>=9?65:0;
+    if(s>bestScore){bestScore=s;best=list}
+  }
+  if(!best||bestScore<65)return null;
+  return pickCsvEntry(best,row,bestScore);
+}
+async function pickCsvEntry(entries,row,nameScore){
+  const withNum=row.localId?entries.filter(e=>e.localIds.has(stripZeros(row.localId))):entries;
+  const pool=withNum.length?withNum:entries;
+  const sorted=[...pool].sort((a,b)=>a.id.localeCompare(b.id));
+  const numberMatch=!!(row.localId&&sorted[0].localIds.has(stripZeros(row.localId)));
+  if(!row.setName)return {entry:sorted[0],nameScore,numberMatch,setMismatch:false,ambiguous:sorted.length>1};
+  // Com coleção informada, confirma pelo detalhe (até 3 candidatos).
+  for(const e of sorted.slice(0,3)){
+    const det=await fetchCardDetail(API_EN,e.id);
+    if(det&&normalize(det.set?.name||"")===normalize(row.setName))return {entry:e,nameScore,numberMatch:!!(row.localId&&e.localIds.has(stripZeros(row.localId))),setMismatch:false,ambiguous:false};
+  }
+  return {entry:sorted[0],nameScore,numberMatch,setMismatch:true,ambiguous:sorted.length>1};
+}
+function csvStatus(t){const el=$("csv-status");if(el)el.textContent=t||""}
+function openCsvDialog(title,html){
+  const t=$("csv-dialog-title");if(t)t.textContent=title;
+  const c=$("csv-dialog-content");if(c)c.innerHTML=html;
+  const d=$("csv-dialog");if(d){if(d.open)d.close();d.showModal()}
+}
+async function handleCsvFile(file){
+  let text="";try{text=await file.text()}catch{showToast("Não foi possível ler esse arquivo.");return}
+  const rows=parseCsvRows(text);
+  if(!rows.length){showToast("Nenhuma linha válida no CSV. Baixe o modelo e confira o formato.");return}
+  csvStatus(`Lendo ${rows.length} linhas do CSV…`);
+  let catalog=[];
+  try{catalog=await getCatalogCards()}catch{showToast("Não foi possível carregar o catálogo para reconhecer as cartas. Tente de novo com internet.");csvStatus("");return}
+  const index=buildCsvCatalogIndex(catalog);
+  const recognized=[],unrecognized=[];
+  for(let i=0;i<rows.length;i++){
+    csvStatus(`Reconhecendo ${i+1}/${rows.length}…`);
+    const rec=await recognizeCsvRow(rows[i],index);
+    if(!rec){unrecognized.push(rows[i]);continue}
+    const display=rec.entry.names.get(rows[i].lang)||rec.entry.names.get("en")||rec.entry.names.get("pt-br")||rows[i].name;
+    recognized.push({row:rows[i],entry:rec.entry,displayName:display,numberMatch:rec.numberMatch,setMismatch:rec.setMismatch,ambiguous:rec.ambiguous});
+  }
+  csvStatus("");
+  if(!recognized.length){
+    openCsvDialog("Importar CSV",`<p class="hint">Nenhuma das ${rows.length} linhas foi reconhecida com segurança. Confira os nomes (devem ser iguais aos do catálogo) e tente de novo.</p><ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(r.localId)}`:""}</li>`).join("")}</ul><div class="dialog-actions"><button class="primary-btn" id="csv-close" type="button">Fechar</button></div>`);
+    $("csv-close").onclick=()=>$("csv-dialog").close();return;
+  }
+  const overLimit=rows.length>100;
+  openCsvDialog("Confirmar importação",`
+    <p class="hint">CSV com <strong>${rows.length} linhas</strong>: <strong>${recognized.length} reconhecidas</strong> e <strong>${unrecognized.length} não reconhecidas</strong> (não serão importadas). Cartas que já existem na coleção terão a quantidade somada, em vez de duplicar.</p>
+    ${overLimit?`<p class="hint admin-warn">CSV grande: a cotação ao vivo respeita o limite de 10 consultas por minuto do MYP, então pode levar vários minutos para cotar todas — o prices.json do GitHub Actions cobre primeiro o que já estiver cotado.</p>`:""}
+    <ul class="csv-list">${recognized.slice(0,10).map(r=>`<li>${escapeHtml(r.displayName)} · ${escapeHtml(r.row.setName||"coleção não informada")} · nº ${escapeHtml(r.row.localId||"—")} · ${r.row.quantity}x${r.setMismatch?" · <em>coleção não confirmada no catálogo</em>":""}${r.ambiguous?" · <em>mais de uma impressão com esse nome — usando a primeira</em>":""}</li>`).join("")}${recognized.length>10?`<li>…e mais ${recognized.length-10}.</li>`:""}</ul>
+    ${unrecognized.length?`<p class="hint">Não reconhecidas:</p><ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(r.localId)}`:""}</li>`).join("")}</ul>`:""}
+    <div class="dialog-actions"><button class="secondary-btn" id="csv-cancel" type="button">Cancelar</button><button class="primary-btn" id="csv-confirm" type="button">Importar ${recognized.length} cartas</button></div>`);
+  $("csv-cancel").onclick=()=>$("csv-dialog").close();
+  $("csv-confirm").onclick=async()=>{$("csv-dialog").close();await runCsvImport(recognized,unrecognized,rows.length)};
+}
+async function runCsvImport(recognized,unrecognized,totalRows){
+  const ghCache=await loadGhPrices().catch(()=>null);
+  let newCount=0,mergedCount=0,noPriceCount=0;
+  const pendingLive=[];
+  csvStatus(`Buscando dados de ${recognized.length} cartas…`);
+  const detailed=[];
+  for(let i=0;i<recognized.length;i+=4){
+    csvStatus(`Buscando dados ${Math.min(i+4,recognized.length)}/${recognized.length}…`);
+    const chunk=await Promise.all(recognized.slice(i,i+4).map(async r=>{
+      const det=await fetchCardDetail(API_EN,r.entry.id)||await fetchCardDetail(API_PTBR,r.entry.id);
+      return {...r,detail:det};
+    }));
+    detailed.push(...chunk);
+  }
+  for(const r of detailed){
+    const det=r.detail;
+    const cardLike={id:r.entry.id,name:r.displayName,localId:det?.localId||r.row.localId,setName:det?.set?.name||r.row.setName||""};
+    let price=null,priceSource=null,avg=null,updatedAt=Date.now();
+    if(r.row.manualPrice!=null){price=r.row.manualPrice;priceSource="Manual"}
+    else if(ghCache){const f=findGhPrice(ghCache,cardLike);if(f&&f.entry&&(f.entry.min_price!=null||f.entry.avg_price!=null)){price=f.entry.min_price??f.entry.avg_price;avg=f.entry.avg_price??null;priceSource="MYP Cards (GitHub Actions)";updatedAt=f.updatedAtMs||Date.now()}}
+    const item={id:r.entry.id,lang:r.row.lang,name:r.displayName,setName:cardLike.setName,localId:cardLike.localId,image:det?.image?det.image+"/high.webp":"",quantity:r.row.quantity,condition:r.row.condition,addedAt:Date.now(),details:det?extractCardDetails(det):null,referencePrice:price,referenceAvgPrice:avg,priceUpdatedAt:updatedAt,priceSource};
+    const existing=collection.find(c=>itemKey(c)===itemKey(item));
+    if(existing){existing.quantity=(Number(existing.quantity)||1)+item.quantity;if(!existing.details&&item.details)existing.details=item.details;if(!existing.image&&item.image)existing.image=item.image;mergedCount++}
+    else{collection.push(item);newCount++}
+    if(price==null){noPriceCount++;pendingLive.push(collection.find(c=>itemKey(c)===itemKey(item))||item)}
+  }
+  saveCollection();
+  csvStatus("");
+  openCsvDialog("Importação concluída",`<p class="hint"><strong>${newCount} cartas novas</strong> importadas e <strong>${mergedCount} quantidades somadas</strong> a cartas que já existiam (de ${totalRows} linhas). ${unrecognized.length?`<strong>${unrecognized.length} não reconhecidas</strong> e não importadas.`:""}</p><p class="hint">Sem cotação por enquanto: <strong>${noPriceCount}</strong> — ${pendingLive.length?`a cotação ao vivo continua em segundo plano (limite de 10/min do MYP) e o preço aparece quando a consulta retornar.`:"todas já tinham preço do GitHub Actions ou manual."}</p>${unrecognized.length?`<ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(r.localId)}`:""}</li>`).join("")}</ul>`:""}<div class="dialog-actions"><button class="primary-btn" id="csv-close" type="button">Fechar</button></div>`);
+  $("csv-close").onclick=()=>$("csv-dialog").close();
+  showToast(`CSV importado: ${newCount} novas, ${mergedCount} somadas.`);
+  if(pendingLive.length)runCsvLivePrices(pendingLive);
+}
+async function runCsvLivePrices(items){
+  let done=0;
+  for(const item of items){
+    if(!collection.includes(item))continue;
+    if(item.referencePrice!=null&&item.referencePrice!==""&&Number.isFinite(Number(item.referencePrice))){done++;continue}
+    if(!canUseMypRequest()){csvStatus("Limite do MYP atingido — as cartas restantes ficam “Sem cotação” até a próxima janela.");break}
+    csvStatus(`Consultando preço ${done+1}/${items.length}…`);
+    try{
+      const products=await fetchMypByName(item.name);
+      const matches=products.filter(p=>mypNameMatches(p,item.name));
+      const pool=matches.length?matches:products;
+      const scored=pool.map(p=>({p,score:mypNumberScore(p,item.localId,"")})).sort((a,b)=>b.score-a.score);
+      const best=scored[0]?.p;
+      const min=best?best.min??best.avg:null;
+      if(best&&min!=null){
+        item.referencePrice=Number(min);item.referenceAvgPrice=best.avg??null;
+        item.mypInternalCode=best.raw?.internal_code??null;item.mypCardCode=best.raw?.card_code??null;item.mypEditionCode=best.raw?.edition_code??null;
+        item.priceUpdatedAt=Date.now();item.priceSource=lastMypViaProxy?"MYP Cards (proxy Cloudflare)":"MYP Cards";
+        saveCollection();
+      }
+    }catch{/* mantém “Sem cotação”; tente de novo depois */}
+    done++;
+    if(done<items.length)await new Promise(r=>setTimeout(r,CSV_LIVE_DELAY_MS));
+  }
+  csvStatus("");
+  if(done>=items.length)showToast("Cotação ao vivo do CSV concluída.");
+}
+
 const $ = (id) => document.getElementById(id);
 const money = (value) => value == null || value === "" ? "—" : Number(value).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 function loadCollection(){try{return JSON.parse(localStorage.getItem(DB_KEY)||"[]")}catch{return []}}
@@ -222,17 +438,98 @@ function extractCardDetails(card){
     setName:card.set?.name||null
   };
 }
+// v15: ficha completa da carta. Clicar em qualquer parte do tile (imagem
+// incluída) abre a ficha; o zoom virou um botão "Ampliar imagem" dentro dela.
+let detailsFetchToken=0;
+function detailsPriceHtml(item){
+  const hasPrice=item.referencePrice!==null&&item.referencePrice!==undefined&&item.referencePrice!==""&&Number.isFinite(Number(item.referencePrice));
+  if(!hasPrice)return "Sem cotação";
+  const src=item.priceSource?` <span class="details-price-src">(${escapeHtml(item.priceSource)})</span>`:"";
+  const link=item.priceSource&&item.priceSource.startsWith("MYP Cards")?` <a href="https://mypcards.com" target="_blank" rel="noopener">MYP Cards ↗</a>`:"";
+  return `${money(item.referencePrice)}${src}${link}`;
+}
+// Aplica a cotação escolhida em "Buscar cotação" (GitHub Actions ou ao vivo)
+// à carta da ficha. Preço manual nunca é sobrescrito.
+function applyDetailsQuote(item){
+  if(!selectedMypPrice)return false;
+  if(item.priceSource==="Manual")return false;
+  const min=selectedMypPrice.min_price??selectedMypPrice.avg_price??null;
+  if(min==null||!Number.isFinite(Number(min)))return false;
+  item.referencePrice=Number(min);
+  item.referenceAvgPrice=selectedMypPrice.avg_price??null;
+  item.mypInternalCode=selectedMypPrice.internal_code??null;
+  item.mypCardCode=selectedMypPrice.card_code??null;
+  item.mypEditionCode=selectedMypPrice.edition_code??null;
+  item.priceUpdatedAt=selectedMypPrice._ghUpdatedAtMs||Date.now();
+  item.priceSource=selectedMypPrice._gh?"MYP Cards (GitHub Actions)":selectedMypPrice._proxy?"MYP Cards (proxy Cloudflare)":"MYP Cards";
+  saveCollection();
+  const pv=$("details-price-value");if(pv)pv.innerHTML=detailsPriceHtml(item);
+  return true;
+}
 function openItemDetails(item){
   if(!item)return;
-  const d=item.details||null;
-  const hasPrice=item.referencePrice!==null&&item.referencePrice!==undefined&&item.referencePrice!==""&&Number.isFinite(Number(item.referencePrice));
+  const token=++detailsFetchToken;
+  const langLabel=item.lang==="en"?"Inglês":item.lang==="pt-br"?"Português":(item.lang||"pt-br");
+  const added=item.addedAt?new Date(item.addedAt).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):"—";
   const image=item.image||"";
+  const d0=item.details||null;
+  const detailsHtml=d0?formatCardDetailsHtml(d0)
+    :item.id?`<div id="details-loading" class="card-details"><p class="detail-note">Carregando características…</p></div>`
+    :`<div class="card-details"><p class="detail-note">Os dados completos desta carta não estavam salvos (versão antiga ou importação sem detalhe). Os dados básicos acima continuam válidos.</p></div>`;
   $("dialog-content").innerHTML=`<form method="dialog" class="dialog-top"><span>${escapeHtml(item.name)}</span><button class="icon-btn" aria-label="Fechar">✕</button></form>
-  <div class="dialog-card">${image?`<img class="zoomable" data-zoom="${escapeAttr(image)}" src="${escapeAttr(image)}" alt="">`:""}<div class="dialog-fields"><div class="detail-summary"><span><strong>Coleção</strong>${escapeHtml(item.setName||"—")}</span><span><strong>Número</strong>${escapeHtml(item.localId||"—")}</span><span><strong>Quantidade</strong>${Number(item.quantity)||1}x</span><span><strong>Conservação</strong>${escapeHtml(item.condition||"—")}</span><span><strong>Preço de referência</strong>${hasPrice?money(item.referencePrice):"Sem cotação"}${hasPrice&&item.priceSource?` (${escapeHtml(item.priceSource)})`:""}</span></div></div></div>
-  ${formatCardDetailsHtml(d)}
-  <div class="dialog-actions"><button class="primary-btn" id="close-details" type="button">Fechar</button></div>`;
-  $("card-dialog").showModal();
-  $("close-details").onclick=()=>$("card-dialog").close();
+  <div class="dialog-card details-layout">${image?`<div class="details-img-wrap"><img src="${escapeAttr(image)}" alt="${escapeAttr(item.name)}"><button class="secondary-btn details-zoom-btn" id="details-zoom" type="button">Ampliar imagem</button></div>`:""}<div class="dialog-fields"><div class="detail-summary"><span><strong>Coleção</strong>${escapeHtml(item.setName||"—")}</span><span><strong>Número</strong>${escapeHtml(item.localId||"—")}</span><span><strong>Idioma</strong>${escapeHtml(langLabel)}</span><span><strong>Conservação</strong>${escapeHtml(item.condition||"—")}</span><span><strong>Quantidade</strong>${Number(item.quantity)||1}x</span><span><strong>Adicionada em</strong>${escapeHtml(added)}</span><span><strong>Preço de referência</strong><span id="details-price-value">${detailsPriceHtml(item)}</span></span></div></div></div>
+  <div id="details-body">${detailsHtml}</div>
+  <section class="myp-quote-box hidden" id="details-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Toque em “Buscar cotação” para consultar.</div><div id="myp-price-results"></div><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
+  <div class="myp-quote-box hidden" id="details-edit-box"><div class="myp-quote-heading"><strong>Editar carta</strong></div><div class="dialog-fields"><label>Quantidade<input id="details-edit-qty" type="number" min="0" value="${Number(item.quantity)||1}"></label><label>Conservação<select id="details-edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option${c===(item.condition||"NM")?" selected":""}>${c}</option>`).join("")}</select></label><label>Preço manual (R$, opcional — em branco mantém o atual)<input id="details-edit-manual" inputmode="decimal" placeholder="ex.: 12,50"></label></div><div class="dialog-actions"><button class="secondary-btn" id="details-edit-cancel" type="button">Cancelar</button><button class="primary-btn" id="details-edit-save" type="button">Salvar alterações</button></div></div>
+  <div class="dialog-actions details-actions"><button class="secondary-btn" id="details-quote" type="button">Buscar cotação</button><button class="secondary-btn" id="details-edit" type="button">Editar</button><button class="secondary-btn danger-btn" id="details-remove" type="button">Remover carta</button><button class="primary-btn" id="close-details" type="button">Fechar</button></div>`;
+  const dlg=$("card-dialog");
+  if(dlg.open)dlg.close();
+  dlg.showModal();
+  $("close-details").onclick=()=>dlg.close();
+  const zoomBtn=$("details-zoom");if(zoomBtn)zoomBtn.onclick=()=>openZoom(item.image,item.name);
+  $("details-quote").onclick=async()=>{
+    const box=$("details-quote-box");if(box)box.classList.remove("hidden");
+    selectedMypPrice=null;
+    const found=await lookupGhPriceFirst(item);
+    if(found)applyDetailsQuote(item);
+    // Sem preço no GitHub Actions, lookupGhPriceFirst já chamou a consulta ao vivo.
+  };
+  // Quando o usuário escolhe uma impressão no resultado da cotação, aplica o preço à carta.
+  $("myp-price-results")?.addEventListener("click",()=>{setTimeout(()=>applyDetailsQuote(item),80)});
+  $("details-edit").onclick=()=>{const b=$("details-edit-box");if(b)b.classList.toggle("hidden")};
+  $("details-edit-cancel").onclick=()=>$("details-edit-box")?.classList.add("hidden");
+  $("details-edit-save").onclick=()=>{
+    const q=Math.floor(Number($("details-edit-qty")?.value));
+    if(Number.isFinite(q)&&q>=0){
+      if(q===0){
+        if(!confirm(`Remover “${item.name}” da coleção?`))return;
+        collection=collection.filter(c=>c!==item);saveCollection();dlg.close();showToast("Carta removida.");return;
+      }
+      item.quantity=q;
+    }
+    item.condition=$("details-edit-condition")?.value||item.condition;
+    const manual=parseFloat(String($("details-edit-manual")?.value||"").replace(/\./g,"").replace(",","."));
+    if(Number.isFinite(manual)&&manual>=0){item.referencePrice=manual;item.referenceAvgPrice=null;item.priceUpdatedAt=Date.now();item.priceSource="Manual"}
+    saveCollection();openItemDetails(item);showToast("Carta atualizada.");
+  };
+  $("details-remove").onclick=()=>{
+    if(!confirm(`Remover “${item.name}” (${item.setName||""} · ${item.localId||""}) da coleção?`))return;
+    collection=collection.filter(c=>c!==item);saveCollection();dlg.close();showToast("Carta removida.");
+  };
+  // Carta sem detalhes salvos: busca o detalhe no TCGdex ao abrir a ficha.
+  if(!d0&&item.id){
+    (async()=>{
+      const en=await fetchCardDetail(API_EN,item.id);
+      const full=en||await fetchCardDetail(API_PTBR,item.id);
+      if(token!==detailsFetchToken)return;
+      if(!full){const el=$("details-loading");if(el)el.outerHTML=`<div class="card-details"><p class="detail-note">Não foi possível carregar os dados completos desta carta no catálogo. Os dados básicos acima continuam válidos.</p></div>`;return}
+      const d=extractCardDetails(full);
+      item.details=d;
+      if(!item.setName&&d.setName)item.setName=d.setName;
+      saveCollection();
+      if(dlg.open)openItemDetails(item);
+    })();
+  }
 }
 // Página Valorização: total só com cartas cotadas, contagem com/sem cotação, carta mais valiosa e lista por carta.
 function renderValue(){
@@ -289,10 +586,7 @@ $("collection-grid").addEventListener("click",e=>{
     setQuantity(box.dataset.key,(Number(item.quantity)||1)+Number(b.dataset.qty));
     return;
   }
-  if(e.target.closest(".tile-image")){
-    const tileEl=e.target.closest(".card-tile");const item=tileEl?collection.find(c=>itemKey(c)===tileEl.dataset.key):null;
-    if(item&&item.image){openZoom(item.image,item.name);return}
-  }
+  // v15: qualquer parte do tile (imagem incluída) abre a ficha da carta.
   if(e.target.closest("a,button,input,select"))return;
   const tileEl=e.target.closest(".card-tile");if(!tileEl)return;
   const item=collection.find(c=>itemKey(c)===tileEl.dataset.key);if(item)openItemDetails(item);
@@ -304,10 +598,7 @@ $("collection-grid").addEventListener("keydown",e=>{
   const item=collection.find(c=>itemKey(c)===tileEl.dataset.key);if(item)openItemDetails(item);
 });
 $("recent-grid").addEventListener("click",e=>{
-  if(e.target.closest(".tile-image")){
-    const tileEl=e.target.closest(".card-tile");const item=tileEl?collection.find(c=>itemKey(c)===tileEl.dataset.key):null;
-    if(item&&item.image){openZoom(item.image,item.name);return}
-  }
+  // v15: qualquer parte do tile (imagem incluída) abre a ficha da carta.
   if(e.target.closest("a,button,input,select"))return;
   const tileEl=e.target.closest(".card-tile");if(!tileEl)return;
   const item=collection.find(c=>itemKey(c)===tileEl.dataset.key);if(item)openItemDetails(item);
@@ -1355,6 +1646,8 @@ renderAll();
 updateMypCounter();
 loadGhPrices().then(()=>applyGhPricesToCollection()).catch(()=>{});
 $("export-collection")?.addEventListener("click",exportCollection);
+$("import-csv")?.addEventListener("click",()=>$("csv-import-file")?.click());
+$("csv-import-file")?.addEventListener("change",async e=>{const f=e.target.files?.[0];e.target.value="";if(f)await handleCsvFile(f)});
 initAdmin();
 initAutoSync();
 mypTicker=setInterval(updateMypCounter,500);

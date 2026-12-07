@@ -62,7 +62,7 @@
             <div class="stat-value" id="stat-value">—</div>
             <div class="stat-foot">Cotações <a href="https://mypcards.com" target="_blank" rel="noopener">MYP Cards</a></div>
           </article>
-          <article class="stat-card">
+          <article class="stat-card stat-unique">
             <div class="stat-label">Cartas diferentes</div>
             <div class="stat-value" id="stat-unique">0</div>
             <div class="stat-foot">Impressões cadastradas</div>
@@ -119,7 +119,7 @@
       <section class="page" id="page-collection">
         <div class="section-heading collection-heading">
           <div><h3>Todas as cartas</h3><p id="collection-subtitle">0 cartas na sua coleção</p></div>
-          <div class="collection-tools"><input id="collection-search" class="search-input" placeholder="Buscar na coleção..." type="search"><select id="sort-collection" class="select-input"><option value="recent">Mais recentes</option><option value="name">Nome A–Z</option></select><button class="secondary-btn" id="export-collection" type="button">Exportar coleção (collection.json)</button></div>
+          <div class="collection-tools"><input id="collection-search" class="search-input" placeholder="Buscar na coleção..." type="search"><select id="sort-collection" class="select-input"><option value="recent">Mais recentes</option><option value="name">Nome A–Z</option></select><button class="secondary-btn" id="export-collection" type="button">Exportar coleção (collection.json)</button><button class="secondary-btn" id="import-csv" type="button">Importar CSV</button><a class="secondary-btn csv-model-link" href="modelo-importacao.csv" download="modelo-importacao.csv">Baixar modelo CSV</a><input type="file" id="csv-import-file" accept=".csv,text/csv,text/plain" hidden></div>
         </div>
         <p class="hint export-hint">Para atualizar os preços pelo GitHub Actions: toque em “Exportar coleção (collection.json)”, coloque esse arquivo na raiz do repositório (substituindo o collection.json de exemplo) e rode o robô na aba Actions. O preço passa a vir do levantamento diário, não de uma consulta ao vivo — por isso ele tem uma data de atualização.</p>
         <div class="sync-banner hidden" id="sync-banner-collection" role="status">
@@ -127,6 +127,7 @@
           <span class="sync-banner-actions"><button class="primary-btn sync-banner-download" type="button">Baixar agora</button><button class="text-btn sync-banner-dismiss" type="button">Depois</button></span>
         </div>
         <div class="sync-status-line hidden" id="local-only-banner" role="status"><span id="sync-status-text">Sincronizando…</span></div>
+        <p class="hint" id="csv-status" aria-live="polite"></p>
         <div class="card-grid" id="collection-grid">
           <div class="empty-state"><div class="empty-icon">▧</div><strong>Nenhuma carta por enquanto</strong><span>Use o scanner para começar seu inventário.</span></div>
         </div>
@@ -283,6 +284,10 @@
   <dialog id="zoom-dialog" class="zoom-dialog">
     <form method="dialog" class="dialog-top"><span>Imagem da carta</span><button class="icon-btn" aria-label="Fechar">✕</button></form>
     <img id="zoom-img" src="" alt="Imagem ampliada da carta">
+  </dialog>
+  <dialog id="csv-dialog" class="card-dialog">
+    <form method="dialog" class="dialog-top"><span id="csv-dialog-title">Importar CSV</span><button class="icon-btn" aria-label="Fechar">✕</button></form>
+    <div id="csv-dialog-content"></div>
   </dialog>
   <div id="toast" class="toast" role="status"></div>
   <script src="app.js"></script>

@@ -170,11 +170,13 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
   .topbar h1{font-size:23px}
   .topbar>.primary-btn{font-size:11px;padding:10px 11px}
   .welcome-row{padding:22px 18px;min-height:140px}
-  /* v14: no celular, a faixa de boas-vindas e os cartões de estatística
-     ficam ocultos (inclusive os da Valorização, que usam .stat-card). */
+  /* v15: no celular, a faixa de boas-vindas continua oculta e, dentro do
+     stats-grid, some SOMENTE o cartão "Cartas diferentes" (stat-unique);
+     os demais cartões (inclusive os da Valorização) permanecem visíveis.
+     Como o cartão oculto é o último filho, a regra .stat-card:last-child
+     abaixo não estica nenhum cartão visível da página inicial. */
   .welcome-row{display:none!important}
-  .stats-grid{display:none!important;margin:0}
-  .stat-card{display:none!important}
+  .stat-card.stat-unique{display:none!important}
   .welcome-row h2{font-size:20px;max-width:260px}
   .welcome-row p{font-size:11px;max-width:240px;line-height:1.5}
   .pokeball-art{width:70px;height:70px;border-width:6px;flex:0 0 70px}
@@ -371,3 +373,23 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 .switch-row{display:flex;gap:9px;align-items:flex-start;font-size:12px;color:#111827;cursor:pointer;margin-top:10px}
 .switch-row input{width:18px;height:18px;margin-top:1px;flex:0 0 auto;accent-color:#eab308}
 .switch-row>span{display:grid;gap:3px}
+
+/* v15: ficha completa da carta e importação de CSV */
+.details-layout{align-items:flex-start}
+.details-img-wrap{display:grid;gap:8px;flex:0 0 170px}
+.details-img-wrap img{width:170px;max-height:240px;object-fit:contain;cursor:default}
+.details-zoom-btn{font-size:11px;padding:8px 10px}
+.details-actions{flex-wrap:wrap}
+.danger-btn{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
+.danger-btn:hover{background:#fee2e2}
+.csv-model-link{text-decoration:none}
+.csv-list{margin:10px 0;padding-left:18px;font-size:12px;line-height:1.7}
+.csv-list em{color:#6b7280}
+#csv-status{margin:0 0 14px}
+@media(max-width:680px){
+  .details-layout{flex-direction:column}
+  .details-img-wrap{flex:0 0 auto;margin:0 auto}
+  .details-img-wrap img{width:160px;max-height:230px}
+  .details-actions{justify-content:stretch}
+  .details-actions>*{flex:1 1 auto}
+}
