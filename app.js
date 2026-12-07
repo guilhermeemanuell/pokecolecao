@@ -724,44 +724,43 @@ function classifyCard(c){
   const e=nkey(d.energyType);
   return {kind,sub:(e.includes("special")||e.includes("especial"))?"special":"basic"};
 }
-// Estrutura da organização (a ordem aqui é a ordem na tela; grupos vazios não são exibidos).
+// v23: a coleção NÃO tem mais separação visual por categoria (sem grupos
+// recolhíveis). A hierarquia de classificação continua existindo, mas só
+// como ORDEM das cartas numa grade única e plana: Pokémon (por tipo, na
+// ordem de TYPE_GROUPS; dentro do tipo, Básico, Estágio 1, Estágio 2 e
+// Mecânicas Especiais), depois Treinador (Itens, Apoiadores, Ferramentas,
+// Estádios, Outros), depois Energia (Básicas, Especiais) e, por último,
+// as cartas ainda sem dados do catálogo. A classificação (classifyCard,
+// specialMechanic) foi mantida — só a exibição em grupos foi removida.
+// Estrutura da organização (a ordem aqui é a ordem na tela).
 const POKEMON_SUBS=[["basic","Básico"],["stage1","Estágio 1"],["stage2","Estágio 2"],["special","Mecânicas Especiais"]];
 const TRAINER_SUBS=[["item","Itens"],["supporter","Apoiadores"],["tool","Ferramentas Pokémon"],["stadium","Estádios"],["other","Outros Treinadores"]];
 const ENERGY_SUBS=[["basic","Básicas"],["special","Especiais"]];
-const collapsedGroups=new Set();
-const unitsOf=list=>list.reduce((n,c)=>n+(Number(c.quantity)||1),0);
-const countLabel=n=>`${n} ${n===1?"carta":"cartas"}`;
+// Chave de ordenação da hierarquia: [grupo, tipo/sub, ...]. Cartas sem
+// classificação vão para o fim ([3,...]). A ordenação é estável, então
+// dentro do mesmo nível vale a ordem anterior (recentes ou nome A–Z).
+function hierarchyKey(c){
+  const k=classifyCard(c);
+  if(!k)return [3,0,0];
+  if(k.kind==="pokemon"){
+    const ti=TYPE_GROUPS.findIndex(g=>g.key===k.type);
+    const si=POKEMON_SUBS.findIndex(([s])=>s===k.sub);
+    return [0,ti<0?TYPE_GROUPS.length:ti,si<0?99:si];
+  }
+  if(k.kind==="trainer"){
+    const si=TRAINER_SUBS.findIndex(([s])=>s===k.sub);
+    return [1,si<0?99:si,0];
+  }
+  const si=ENERGY_SUBS.findIndex(([s])=>s===k.sub);
+  return [2,si<0?99:si,0];
+}
 function renderGroupedCollection(items){
-  const buckets={pokemon:{},trainer:{},energy:{}},unclassified=[];
-  for(const c of items){
-    const k=classifyCard(c);
-    if(!k){unclassified.push(c);continue}
-    if(k.kind==="pokemon"){((buckets.pokemon[k.type]??={})[k.sub]??=[]).push(c)}
-    else ((buckets[k.kind][k.sub]??=[])).push(c);
-  }
-  const grid=list=>`<div class="card-grid">${list.map(c=>tile(c,true)).join("")}</div>`;
-  const sub=(label,list,lvl,path="")=>list&&list.length?`<details class="cat-sub cat-l${lvl}" data-k="${escapeAttr(path+"/"+label)}"${collapsedGroups.has(path+"/"+label)?"":" open"}><summary><span>${escapeHtml(label)}</span><em>${countLabel(unitsOf(list))}</em></summary>${grid(list)}</details>`:"";
-  let html="";
-  // Pokémon
-  const pokeTypes=[...TYPE_GROUPS.map(g=>({key:g.key,label:g.label})),{key:"other",label:"Tipo não identificado"}];
-  let pokeHtml="",pokeTotal=0;
-  for(const t of pokeTypes){
-    const b=buckets.pokemon[t.key];if(!b)continue;
-    const all=Object.values(b).flat();if(!all.length)continue;
-    pokeTotal+=unitsOf(all);
-    const inner=POKEMON_SUBS.map(([k,l])=>sub(l,b[k],3,"P/"+t.label)).join("");
-    pokeHtml+=`<details class="cat-sub cat-l2" data-k="P/${escapeAttr(t.label)}"${collapsedGroups.has("P/"+t.label)?"":" open"}><summary><span>${escapeHtml(t.label)}</span><em>${countLabel(unitsOf(all))}</em></summary>${inner}</details>`;
-  }
-  if(pokeHtml)html+=`<details class="cat-sub cat-l1" data-k="Pokémon"${collapsedGroups.has("Pokémon")?"":" open"}><summary><span>Pokémon</span><em>${countLabel(pokeTotal)}</em></summary>${pokeHtml}</details>`;
-  // Treinador
-  const tAll=Object.values(buckets.trainer).flat();
-  if(tAll.length)html+=`<details class="cat-sub cat-l1" data-k="Treinador"${collapsedGroups.has("Treinador")?"":" open"}><summary><span>Treinador</span><em>${countLabel(unitsOf(tAll))}</em></summary>${TRAINER_SUBS.map(([k,l])=>sub(l,buckets.trainer[k],2,"T")).join("")}</details>`;
-  // Energia
-  const eAll=Object.values(buckets.energy).flat();
-  if(eAll.length)html+=`<details class="cat-sub cat-l1" data-k="Energia"${collapsedGroups.has("Energia")?"":" open"}><summary><span>Energia</span><em>${countLabel(unitsOf(eAll))}</em></summary>${ENERGY_SUBS.map(([k,l])=>sub(l,buckets.energy[k],2,"E")).join("")}</details>`;
-  // Cartas ainda sem dados do catálogo (só aparece se existirem)
-  if(unclassified.length)html+=`<details class="cat-sub cat-l1" open><summary><span>Sem classificação</span><em>${countLabel(unitsOf(unclassified))}</em></summary><p class="hint">Os dados destas cartas ainda não foram carregados do catálogo. Eles são buscados automaticamente quando há conexão.</p>${grid(unclassified)}</details>`;
-  return html;
+  const ordered=[...items].sort((a,b)=>{
+    const ka=hierarchyKey(a),kb=hierarchyKey(b);
+    for(let i=0;i<3;i++){if(ka[i]!==kb[i])return ka[i]-kb[i]}
+    return 0;
+  });
+  return `<div class="card-grid">${ordered.map(c=>tile(c,true)).join("")}</div>`;
 }
 // Busca em segundo plano os dados que faltam (cartas antigas, sem classificação).
 const backfillTried=new Set();let backfillRunning=false;
@@ -977,7 +976,7 @@ function renderCollection(){
   let items=collection.filter(c=>`${c.name} ${c.setName||""} ${c.localId||""}`.toLocaleLowerCase("pt-BR").includes(q));
   if($("sort-collection")?.value==="name")items.sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
   else items.sort((a,b)=>b.addedAt-a.addedAt);
-  $("collection-grid").className="collection-groups";
+  $("collection-grid").className="";
   $("collection-grid").innerHTML=items.length?renderGroupedCollection(items):`<div class="empty-state"><div class="empty-icon">▧</div><strong>${collection.length?"Nenhum resultado":"Nenhuma carta por enquanto"}</strong><span>${collection.length?"Tente outro termo de busca.":"Use o leitor para começar seu inventário."}</span></div>`;
   if(collection.some(needsBackfill))backfillDetails();
 }
@@ -1017,7 +1016,6 @@ $("recent-grid").addEventListener("click",e=>{
 $("collection-grid").addEventListener("change",e=>{
   const inp=e.target.closest(".qty-editor input");if(inp)setQuantity(inp.closest(".qty-editor").dataset.key,inp.value);
 });
-$("collection-grid").addEventListener("toggle",e=>{const d=e.target;if(!d.matches||!d.matches("details[data-k]"))return;if(d.open)collapsedGroups.delete(d.dataset.k);else collapsedGroups.add(d.dataset.k)},true);
 $("collection-search").addEventListener("input",renderCollection);
 $("sort-collection").addEventListener("change",renderCollection);
 

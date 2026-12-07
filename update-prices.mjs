@@ -93,7 +93,7 @@ async function fetchMypByName(name) {
   const headers = {
     Accept: "application/json",
     "Accept-Language": "pt-BR",
-    "User-Agent": "Pokecolecao/21 (GitHub Actions price updater)",
+    "User-Agent": "Pokecolecao/23 (GitHub Actions price updater)",
   };
   if (HAS_TOKEN) headers["X-Api-Token"] = TOKEN;
   const response = await fetch(`${MYP_API}/pokemon/carta/${encodeURIComponent(name)}`, { headers });
