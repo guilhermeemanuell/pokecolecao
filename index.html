@@ -46,6 +46,11 @@
           <div class="pokeball-art" aria-hidden="true"><span></span></div>
         </div>
 
+        <div class="sync-banner hidden" id="sync-banner-home" role="status">
+          <span class="sync-banner-text"></span>
+          <span class="sync-banner-actions"><button class="primary-btn sync-banner-download" type="button">Baixar agora</button><button class="text-btn sync-banner-dismiss" type="button">Depois</button></span>
+        </div>
+
         <div class="stats-grid">
           <article class="stat-card">
             <div class="stat-label">Cartas cadastradas</div>
@@ -117,6 +122,14 @@
           <div class="collection-tools"><input id="collection-search" class="search-input" placeholder="Buscar na coleção..." type="search"><select id="sort-collection" class="select-input"><option value="recent">Mais recentes</option><option value="name">Nome A–Z</option></select><button class="secondary-btn" id="export-collection" type="button">Exportar coleção (collection.json)</button></div>
         </div>
         <p class="hint export-hint">Para atualizar os preços pelo GitHub Actions: toque em “Exportar coleção (collection.json)”, coloque esse arquivo na raiz do repositório (substituindo o collection.json de exemplo) e rode o robô na aba Actions. O preço passa a vir do levantamento diário, não de uma consulta ao vivo — por isso ele tem uma data de atualização.</p>
+        <div class="sync-banner hidden" id="sync-banner-collection" role="status">
+          <span class="sync-banner-text"></span>
+          <span class="sync-banner-actions"><button class="primary-btn sync-banner-download" type="button">Baixar agora</button><button class="text-btn sync-banner-dismiss" type="button">Depois</button></span>
+        </div>
+        <div class="sync-banner local-only hidden" id="local-only-banner" role="status">
+          <span>Carta adicionada só neste aparelho — ela ainda não está no GitHub. Quer enviar agora?</span>
+          <span class="sync-banner-actions"><button class="primary-btn" id="local-only-upload" type="button">Enviar para o GitHub agora</button><button class="text-btn" id="local-only-dismiss" type="button">Depois</button></span>
+        </div>
         <div class="card-grid" id="collection-grid">
           <div class="empty-state"><div class="empty-icon">▧</div><strong>Nenhuma carta por enquanto</strong><span>Use o scanner para começar seu inventário.</span></div>
         </div>
@@ -154,6 +167,7 @@
           <article class="admin-card">
             <h4>GitHub — sincronização entre dispositivos</h4>
             <p class="hint">A coleção é enviada para um arquivo JSON num repositório <strong>privado</strong> seu. A sincronização é manual: nada é enviado sozinho.</p>
+            <p class="hint" id="gh-device-status" aria-live="polite"></p>
             <div class="admin-fields">
               <label>Token do GitHub (fine-grained)<input id="gh-token" type="password" autocomplete="off" placeholder="github_pat_..."><span class="field-hint">Só vai para api.github.com. Nunca aparece inteiro na tela.</span></label>
               <div class="admin-row"><button class="secondary-btn" id="gh-token-toggle" type="button">Mostrar</button><button class="text-btn" id="admin-gh-clear-token" type="button">Apagar token</button></div>
@@ -166,25 +180,45 @@
             <div class="admin-actions">
               <button class="primary-btn" id="admin-gh-save" type="button">Salvar configurações</button>
               <button class="secondary-btn" id="admin-gh-test" type="button">Testar conexão</button>
+              <button class="primary-btn" id="admin-gh-sync" type="button">Sincronizar agora</button>
               <button class="secondary-btn" id="admin-gh-upload" type="button">Enviar para o GitHub</button>
               <button class="secondary-btn" id="admin-gh-download" type="button">Baixar do GitHub</button>
+              <button class="secondary-btn" id="admin-gh-copy-settings" type="button">Copiar configurações (sem token)</button>
+              <button class="secondary-btn" id="admin-gh-paste-settings" type="button">Colar configurações</button>
             </div>
             <p class="hint" id="gh-status" aria-live="polite"></p>
             <p class="hint" id="sync-info" aria-live="polite"></p>
-            <div class="sync-conflict hidden" id="sync-conflict">
+            <p class="hint">As configurações acima valem só para <strong>este aparelho</strong> — elas não viajam na sincronização. Para configurar o outro aparelho, use “Copiar configurações (sem token)” e cole lá, ou importe o backup local (ele já traz dono/repo/branch/caminho, sem token); depois só digite o token.</p>
+            <dialog id="sync-conflict-dialog" class="sync-dialog">
+              <form method="dialog" class="dialog-top"><span>Conflito de sincronização</span><button class="icon-btn" aria-label="Fechar">✕</button></form>
               <p class="hint" id="sync-conflict-info"></p>
               <div class="admin-actions">
                 <button class="secondary-btn" id="sync-keep-local" type="button">Manter a local (enviar por cima)</button>
                 <button class="secondary-btn" id="sync-use-remote" type="button">Usar a do GitHub</button>
                 <button class="primary-btn" id="sync-merge" type="button">Mesclar as duas</button>
               </div>
-            </div>
+            </dialog>
             <details class="admin-steps"><summary>Como criar o token fino do GitHub</summary><ol>
               <li>No GitHub, abra o menu do seu perfil → <strong>Settings</strong> → <strong>Developer settings</strong> → <strong>Personal access tokens</strong> → <strong>Fine-grained tokens</strong> → <strong>Generate new token</strong>.</li>
               <li>Em <strong>Resource owner</strong>, escolha a sua conta. Em <strong>Repository access</strong>, escolha <strong>Only select repositories</strong> e marque só o repositório privado da sincronização.</li>
               <li>Em <strong>Permissions → Repository permissions</strong>, coloque <strong>Contents: Read and write</strong>. Não marque nenhuma outra permissão.</li>
               <li>Escolha uma validade curta (ex.: 30 ou 90 dias) e gere o token. Copie-o na hora — ele só aparece uma vez — e cole no campo acima.</li>
             </ol></details>
+          </article>
+
+          <article class="admin-card">
+            <h4>Diagnóstico da sincronização</h4>
+            <p class="hint">O estado real deste aparelho e do GitHub, sem mudar nada na coleção.</p>
+            <div class="sync-diag" aria-live="polite">
+              <span id="sync-diag-token">Token do GitHub salvo neste aparelho: —</span>
+              <span id="sync-diag-repo">Repositório: —</span>
+              <span id="sync-diag-last">Última sincronização: —</span>
+              <span id="sync-diag-cards">Cartas neste aparelho: —</span>
+            </div>
+            <div class="admin-actions">
+              <button class="secondary-btn" id="admin-gh-check-remote" type="button">Verificar o que está no GitHub</button>
+            </div>
+            <p class="hint" id="gh-remote-info" aria-live="polite"></p>
           </article>
 
           <article class="admin-card">
@@ -240,6 +274,12 @@
   <dialog id="card-dialog" class="card-dialog">
     <form method="dialog" class="dialog-top"><span>Confirmar carta</span><button class="icon-btn" aria-label="Fechar">✕</button></form>
     <div id="dialog-content"></div>
+  </dialog>
+  <dialog id="gh-paste-dialog" class="card-dialog">
+    <form method="dialog" class="dialog-top"><span>Colar configurações do GitHub</span><button class="icon-btn" aria-label="Fechar">✕</button></form>
+    <p class="hint">Cole o JSON copiado no outro aparelho (sem token). Depois salve o token aqui em Administração.</p>
+    <textarea id="gh-paste-text" rows="6" placeholder='{"owner":"seu-usuario","repo":"pokecolecao-sync","branch":"main","path":"pokecolecao-sync.json"}'></textarea>
+    <div class="dialog-actions"><button class="secondary-btn" id="gh-paste-cancel" type="button">Cancelar</button><button class="primary-btn" id="gh-paste-apply" type="button">Aplicar configurações</button></div>
   </dialog>
   <dialog id="zoom-dialog" class="zoom-dialog">
     <form method="dialog" class="dialog-top"><span>Imagem da carta</span><button class="icon-btn" aria-label="Fechar">✕</button></form>

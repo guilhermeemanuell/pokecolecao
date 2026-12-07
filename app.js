@@ -635,7 +635,7 @@ function openAddDialog(card){
     const quoteData=(!selectedMypPrice&&Number.isFinite(manual)&&manual>=0)?{referencePrice:manual,referenceAvgPrice:null,priceUpdatedAt:Date.now(),priceSource:"Manual"}:selectedMypPrice?{referencePrice:selectedMypPrice.min_price??selectedMypPrice.avg_price??null,referenceAvgPrice:selectedMypPrice.avg_price??null,mypInternalCode:selectedMypPrice.internal_code??null,mypCardCode:selectedMypPrice.card_code??null,mypEditionCode:selectedMypPrice.edition_code??null,priceUpdatedAt:selectedMypPrice._ghUpdatedAtMs||Date.now(),priceSource:selectedMypPrice._gh?"MYP Cards (GitHub Actions)":selectedMypPrice._proxy?"MYP Cards (proxy Cloudflare)":"MYP Cards"}:{referencePrice:null};
     if(existing){existing.quantity+=Math.max(1,Number($("edit-qty").value)||1);if(!existing.details&&cardDetails)existing.details=cardDetails;Object.assign(existing,quoteData)}
     else collection.push({id,lang:selectedLang,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:$("edit-number").value.trim(),image:card.image?card.image+"/high.webp":"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,addedAt:Date.now(),details:cardDetails,...quoteData});
-    saveCollection();$("card-dialog").close();showToast(quoteData.referencePrice!=null?"Carta adicionada com cotação.":"Carta adicionada sem cotação.");navigate("collection");
+    saveCollection();$("card-dialog").close();showToast(quoteData.referencePrice!=null?"Carta adicionada com cotação.":"Carta adicionada sem cotação.");if(isGhConfigured())showLocalOnlyBanner();navigate("collection");
   };
   $("myp-search").onclick=()=>lookupMypPrice(card);
   lookupGhPriceFirst(card);
@@ -854,21 +854,21 @@ function applyRemoteSync(remoteData,mode){
   saveSyncMeta({...meta,lastSyncAt:now,lastDownAt:now,lastRemoteUpdatedAt:remoteData.updatedAt||null});
   try{localStorage.removeItem(LOCAL_DIRTY_KEY)}catch{}
   hideSyncConflict();
+  hideLocalOnlyBanner();hideRemoteBanner();
   renderSyncInfo();
   showToast(mode==="merge"?"Coleções mescladas: quantidades somadas.":"Coleção substituída pela versão do GitHub.");
 }
 let pendingRemote=null;
 function showSyncConflict(remoteData,remoteUpdatedMs){
   pendingRemote={data:remoteData,updatedMs:remoteUpdatedMs};
-  const box=$("sync-conflict"),info=$("sync-conflict-info");
-  if(!box||!info)return;
+  const info=$("sync-conflict-info");
   const meta=getSyncMeta();
-  info.innerHTML=`<strong>Conflito de sincronização.</strong> A versão do GitHub é mais recente (${fmtDateTime(remoteUpdatedMs)}, ${Array.isArray(remoteData.collection)?remoteData.collection.length:0} cartas) <em>e</em> a coleção deste aparelho também mudou desde a última sincronização (${fmtDateTime(meta.lastSyncAt||0)}, ${collection.length} cartas). Escolha o que fazer — nada foi substituído ainda.`;
-  box.classList.remove("hidden");
-  box.scrollIntoView({behavior:"smooth",block:"nearest"});
+  if(info)info.innerHTML=`<strong>Conflito de sincronização.</strong> A versão do GitHub é mais recente (${fmtDateTime(remoteUpdatedMs)}, ${Array.isArray(remoteData.collection)?remoteData.collection.length:0} cartas${remoteData.device?`, aparelho de origem: ${escapeHtml(remoteData.device)}`:""}) <em>e</em> a coleção deste aparelho também mudou desde a última sincronização (${fmtDateTime(meta.lastSyncAt||0)}, ${collection.length} cartas). Escolha o que fazer — nada foi substituído ainda.`;
+  const dlg=$("sync-conflict-dialog");
+  if(dlg&&typeof dlg.showModal==="function"&&!dlg.open)dlg.showModal();
 }
-function hideSyncConflict(){pendingRemote=null;$("sync-conflict")?.classList.add("hidden")}
-async function uploadCollectionToGitHub(){
+function hideSyncConflict(){pendingRemote=null;const dlg=$("sync-conflict-dialog");if(dlg&&dlg.open)dlg.close()}
+async function uploadCollectionToGitHub(force=false){
   const status=$("gh-status");
   const setStatus=t=>{if(status)status.textContent=t};
   let cfg;try{cfg=requireGhConfig()}catch(err){setStatus(err.message);showToast(err.message);return}
@@ -876,6 +876,19 @@ async function uploadCollectionToGitHub(){
   setStatus("Enviando coleção para o GitHub…");
   try{
     const existing=await getRemoteSync(s,token);
+    // v13: nunca sobrescreve o remoto sem checar se ele é mais recente.
+    // Se o GitHub mudou desde a última sincronização E este aparelho também
+    // mudou, mostra o conflito antes de enviar (a não ser que o usuário já
+    // tenha escolhido "Manter a local", que chama com force=true).
+    if(!force&&existing&&existing.data){
+      const meta0=getSyncMeta();
+      const remoteUpdatedMs=Date.parse(existing.data.updatedAt||"")||0;
+      if(remoteUpdatedMs>(meta0.lastSyncAt||0)&&localHasUnsentChanges()){
+        showSyncConflict(existing.data,remoteUpdatedMs);
+        setStatus("O GitHub tem uma versão mais recente e este aparelho também mudou. Escolha no diálogo de conflito — nada foi enviado.");
+        return;
+      }
+    }
     const payload=syncPayload();
     const body={message:"PokéColeção: sincronizar coleção",content:encodeBase64(JSON.stringify(payload,null,2)),branch:s.branch};
     if(existing&&existing.sha)body.sha=existing.sha;
@@ -885,6 +898,7 @@ async function uploadCollectionToGitHub(){
     saveSyncMeta({...meta,lastSyncAt:now,lastUpAt:now,lastRemoteUpdatedAt:payload.updatedAt});
     try{localStorage.removeItem(LOCAL_DIRTY_KEY)}catch{}
     renderSyncInfo();
+    hideLocalOnlyBanner();hideRemoteBanner();
     setStatus(`Enviado em ${fmtDateTime(now)} — ${collection.length} ${collection.length===1?"carta":"cartas"} no arquivo ${s.path}.`);
     showToast("Coleção enviada para o GitHub.");
   }catch(err){
@@ -907,6 +921,12 @@ async function downloadCollectionFromGitHub(){
     const meta=getSyncMeta();
     const dirtyAt=Number(localStorage.getItem(LOCAL_DIRTY_KEY)||0);
     const localChanged=dirtyAt>(meta.lastSyncAt||0)||(!meta.lastSyncAt&&collection.length>0);
+    // v13: coleção local vazia não precisa de conflito nem de confirmação.
+    if(collection.length===0){
+      applyRemoteSync(remoteData,"remote");
+      setStatus(`Baixado em ${fmtDateTime(Date.now())} — ${collection.length} cartas.`);
+      return;
+    }
     const remoteNewer=remoteUpdatedMs>(meta.lastSyncAt||0);
     if(remoteNewer&&localChanged){
       showSyncConflict(remoteData,remoteUpdatedMs);
@@ -937,6 +957,123 @@ async function testGhConnection(){
     const msg=err instanceof TypeError?"Sem internet ou rede indisponível. Confira a conexão e tente de novo.":(err.message||"Falha ao testar a conexão.");
     setStatus(msg);showToast(msg);
   }
+}
+
+
+// ==================== v13: sincronização assistida ====================
+function isGhConfigured(){const s=loadGhSettings();return Boolean(getGhToken()&&s.owner&&s.repo)}
+function localHasUnsentChanges(){
+  const meta=getSyncMeta();
+  const dirtyAt=Number(localStorage.getItem(LOCAL_DIRTY_KEY)||0);
+  return dirtyAt>(meta.lastSyncAt||0)||(!meta.lastSyncAt&&collection.length>0);
+}
+// --- Aviso de versão mais recente (só avisa, nunca substitui nada sozinho) ---
+let pendingRemoteMeta=null;
+function showRemoteBanner(remoteData,remoteUpdatedMs){
+  pendingRemoteMeta={data:remoteData,updatedMs:remoteUpdatedMs};
+  const count=Array.isArray(remoteData.collection)?remoteData.collection.length:0;
+  const text=`Há uma versão mais recente no GitHub (${count} ${count===1?"carta":"cartas"}, ${fmtDateTime(remoteUpdatedMs)}${remoteData.device?` · aparelho: ${remoteData.device}`:""}). Baixar agora?`;
+  ["sync-banner-home","sync-banner-collection"].forEach(id=>{
+    const b=$(id);if(!b)return;
+    const t=b.querySelector(".sync-banner-text");if(t)t.textContent=text;
+    b.classList.remove("hidden");
+  });
+}
+function hideRemoteBanner(){["sync-banner-home","sync-banner-collection"].forEach(id=>$(id)?.classList.add("hidden"));pendingRemoteMeta=null}
+async function checkRemoteOnOpen(){
+  // v13: ao abrir o app, verifica em segundo plano se o GitHub tem algo
+  // mais recente. Só mostra o aviso — nunca baixa nem substitui sozinho.
+  if(!isGhConfigured())return;
+  try{
+    const s=loadGhSettings(),token=getGhToken();
+    const remote=await getRemoteSync(s,token);
+    if(!remote||!remote.data)return;
+    const meta=getSyncMeta();
+    const remoteUpdatedMs=Date.parse(remote.data.updatedAt||"")||0;
+    if(remoteUpdatedMs>(meta.lastSyncAt||0))showRemoteBanner(remote.data,remoteUpdatedMs);
+  }catch{/* sem internet ou erro de rede: não bloqueia a abertura do app */}
+}
+// --- Aviso "só neste aparelho" depois de adicionar uma carta ---
+function showLocalOnlyBanner(){const b=$("local-only-banner");if(b)b.classList.remove("hidden")}
+function hideLocalOnlyBanner(){const b=$("local-only-banner");if(b)b.classList.add("hidden")}
+// --- Sincronizar agora (fluxo inteligente, nunca sobrescreve em silêncio) ---
+async function smartSync(){
+  const status=$("gh-status");
+  const setStatus=t=>{if(status)status.textContent=t};
+  let cfg;try{cfg=requireGhConfig()}catch(err){setStatus(err.message);showToast(err.message);return}
+  const {s,token}=cfg;
+  setStatus("Verificando o que está no GitHub…");
+  try{
+    const remote=await getRemoteSync(s,token);
+    const meta=getSyncMeta();
+    if(!remote){
+      if(!collection.length){setStatus(`Arquivo ${s.path} não encontrado e nenhuma carta neste aparelho. Adicione cartas e aperte “Enviar para o GitHub”.`);return}
+      setStatus("Ainda não há arquivo no GitHub — enviando a coleção deste aparelho…");
+      await uploadCollectionToGitHub(true);
+      return;
+    }
+    const remoteData=remote.data;
+    if(!remoteData||!Array.isArray(remoteData.collection)){setStatus("O arquivo de sincronização no GitHub não tem uma coleção válida.");return}
+    const remoteUpdatedMs=Date.parse(remoteData.updatedAt||"")||0;
+    const remoteNewer=remoteUpdatedMs>(meta.lastSyncAt||0);
+    const localChanged=localHasUnsentChanges();
+    if(remoteNewer&&localChanged){showSyncConflict(remoteData,remoteUpdatedMs);setStatus("Conflito detectado — escolha no diálogo. Nada foi substituído.");return}
+    if(remoteNewer){
+      applyRemoteSync(remoteData,"remote");
+      setStatus(`Sincronizado: baixada a versão do GitHub (${collection.length} cartas, ${fmtDateTime(remoteUpdatedMs)}).`);
+      return;
+    }
+    if(localChanged){await uploadCollectionToGitHub(true);return}
+    setStatus("Já sincronizado: a coleção deste aparelho e a do GitHub são a mesma versão.");
+    showToast("Coleção já sincronizada.");
+  }catch(err){
+    const msg=err instanceof TypeError?"Sem internet ou rede indisponível. Confira a conexão e tente de novo.":(err.message||"Falha ao sincronizar.");
+    setStatus(msg);showToast(msg);
+  }
+}
+// --- Diagnóstico: verifica o que está no GitHub sem substituir nada ---
+async function checkRemoteDiag(){
+  const info=$("gh-remote-info");
+  const setInfo=t=>{if(info)info.textContent=t};
+  let cfg;try{cfg=requireGhConfig()}catch(err){setInfo(err.message);return}
+  const {s,token}=cfg;
+  setInfo("Verificando o que está no GitHub…");
+  try{
+    const remote=await getRemoteSync(s,token);
+    if(!remote){setInfo(`Não há arquivo ${s.path} no repositório ${s.owner}/${s.repo} — ainda não há nada enviado. Aperte “Enviar para o GitHub” neste aparelho. Nada foi alterado neste aparelho.`);return}
+    const d=remote.data;
+    const count=Array.isArray(d.collection)?d.collection.length:0;
+    setInfo(`Arquivo encontrado: ${s.path} · atualizado em ${fmtDateTime(d.updatedAt)} · ${count} ${count===1?"carta":"cartas"} · aparelho de origem: ${d.device||"não informado"}. Nada foi substituído neste aparelho — isto é só uma verificação.`);
+  }catch(err){
+    setInfo(err instanceof TypeError?"Sem internet ou rede indisponível.":(err.message||"Falha ao verificar o GitHub."));
+  }
+}
+// --- Copiar / colar configurações (sem token) para o outro aparelho ---
+async function copyGhSettings(){
+  const s=loadGhSettings();
+  if(!s.owner||!s.repo){showToast("Preencha dono e repositório antes de copiar.");return}
+  await copyText(JSON.stringify(s,null,2),"Configurações copiadas (sem token). Cole no outro aparelho em Administração → Colar configurações.");
+}
+function applyPastedGhSettings(){
+  let parsed;
+  try{parsed=JSON.parse($("gh-paste-text")?.value||"")}catch{showToast("Esse texto não é um JSON válido.");return}
+  if(!parsed.owner||!parsed.repo){showToast("O JSON precisa ter dono (owner) e repositório (repo).");return}
+  saveGhSettings({owner:String(parsed.owner),repo:String(parsed.repo),branch:String(parsed.branch||"main"),path:String(parsed.path||"pokecolecao-sync.json")});
+  refreshAdminFields();
+  $("gh-paste-dialog")?.close();
+  showToast("Configurações aplicadas neste aparelho. Agora insira o token e toque em Salvar configurações.");
+}
+// --- Painel de diagnóstico (sempre visível no Admin) ---
+function renderSyncDiag(){
+  const set=(id,t)=>{const el=$(id);if(el)el.textContent=t};
+  const s=loadGhSettings(),tok=getGhToken(),meta=getSyncMeta();
+  const units=collection.reduce((n,c)=>n+(Number(c.quantity)||1),0);
+  set("sync-diag-token",tok?`Token do GitHub salvo neste aparelho: sim (${tokenTail(tok)}).`:"Token do GitHub salvo neste aparelho: não — insira o token em Administração.");
+  set("sync-diag-repo",(s.owner&&s.repo)?`Repositório: ${s.owner}/${s.repo} · branch ${s.branch} · arquivo ${s.path}`:"Repositório: não configurado — preencha dono e repositório em Administração.");
+  set("sync-diag-last",`Última sincronização: ${meta.lastSyncAt?fmtDateTime(meta.lastSyncAt):"nunca"}${meta.lastUpAt?` · último envio ${fmtDateTime(meta.lastUpAt)}`:""}${meta.lastDownAt?` · último download ${fmtDateTime(meta.lastDownAt)}`:""}`);
+  set("sync-diag-cards",`Cartas neste aparelho: ${collection.length} diferentes · ${units} unidades no total.`);
+  const dev=$("gh-device-status");
+  if(dev)dev.textContent=`Configurações deste aparelho: ${(tok?"token salvo":"sem token")} · ${(s.owner&&s.repo)?`${s.owner}/${s.repo} (${s.branch})`:"repositório não configurado"} · arquivo ${s.path}. Elas valem só aqui — não são sincronizadas.`;
 }
 
 // --- Backup local (sem tokens, nunca) ---
@@ -997,6 +1134,7 @@ function renderSyncInfo(){
   const up=meta.lastUpAt?`Último envio: ${fmtDateTime(meta.lastUpAt)}`:"Nunca enviado.";
   const down=meta.lastDownAt?`Último download: ${fmtDateTime(meta.lastDownAt)}`:"Nunca baixado.";
   el.textContent=`Sincronização manual — nada é enviado sozinho. ${up} ${down}`;
+  renderSyncDiag();
 }
 function bindPasswordToggle(inputId,btnId){
   const input=$(inputId),btn=$(btnId);
@@ -1028,11 +1166,21 @@ function initAdmin(){
   $("admin-gh-test")?.addEventListener("click",testGhConnection);
   $("admin-gh-upload")?.addEventListener("click",uploadCollectionToGitHub);
   $("admin-gh-download")?.addEventListener("click",downloadCollectionFromGitHub);
+  $("admin-gh-sync")?.addEventListener("click",smartSync);
+  $("admin-gh-check-remote")?.addEventListener("click",checkRemoteDiag);
+  $("admin-gh-copy-settings")?.addEventListener("click",copyGhSettings);
+  $("admin-gh-paste-settings")?.addEventListener("click",()=>{const d=$("gh-paste-dialog");if(d&&typeof d.showModal==="function")d.showModal()});
+  $("gh-paste-apply")?.addEventListener("click",applyPastedGhSettings);
+  $("gh-paste-cancel")?.addEventListener("click",()=>$("gh-paste-dialog")?.close());
+  document.querySelectorAll(".sync-banner-download").forEach(b=>b.addEventListener("click",()=>{hideRemoteBanner();downloadCollectionFromGitHub()}));
+  document.querySelectorAll(".sync-banner-dismiss").forEach(b=>b.addEventListener("click",hideRemoteBanner));
+  $("local-only-upload")?.addEventListener("click",()=>uploadCollectionToGitHub());
+  $("local-only-dismiss")?.addEventListener("click",hideLocalOnlyBanner);
   $("admin-gh-clear-token")?.addEventListener("click",()=>{
     if(!confirm("Apagar o token do GitHub salvo neste aparelho? A sincronização vai parar de funcionar até você inserir outro token."))return;
     setGhToken("");refreshAdminFields();showToast("Token do GitHub apagado.");
   });
-  $("sync-keep-local")?.addEventListener("click",async()=>{hideSyncConflict();await uploadCollectionToGitHub()});
+  $("sync-keep-local")?.addEventListener("click",async()=>{hideSyncConflict();await uploadCollectionToGitHub(true)});
   $("sync-use-remote")?.addEventListener("click",()=>{if(pendingRemote)applyRemoteSync(pendingRemote.data,"remote")});
   $("sync-merge")?.addEventListener("click",()=>{if(pendingRemote)applyRemoteSync(pendingRemote.data,"merge")});
   bindPasswordToggle("gh-token","gh-token-toggle");
@@ -1081,5 +1229,6 @@ updateMypCounter();
 loadGhPrices().then(()=>applyGhPricesToCollection()).catch(()=>{});
 $("export-collection")?.addEventListener("click",exportCollection);
 initAdmin();
+checkRemoteOnOpen();
 mypTicker=setInterval(updateMypCounter,500);
 if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
