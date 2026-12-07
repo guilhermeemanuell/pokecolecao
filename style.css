@@ -170,20 +170,24 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
   .topbar h1{font-size:23px}
   .topbar>.primary-btn{font-size:11px;padding:10px 11px}
   .welcome-row{padding:22px 18px;min-height:140px}
-  /* v15: no celular, a faixa de boas-vindas continua oculta e, dentro do
-     stats-grid, some SOMENTE o cartão "Cartas diferentes" (stat-unique);
-     os demais cartões (inclusive os da Valorização) permanecem visíveis.
-     Como o cartão oculto é o último filho, a regra .stat-card:last-child
-     abaixo não estica nenhum cartão visível da página inicial. */
+  /* v17: no celular, a faixa de boas-vindas continua oculta e, dentro do
+     stats-grid, some SOMENTE o cartão "Cartas diferentes" (stat-unique).
+     Os demais cartões ("Cartas cadastradas" e "Valor estimado") são
+     forçados a aparecer — a v14 escondia o .stats-grid inteiro e o
+     celular podia estar servindo esse CSS antigo em cache. A regra que
+     esticava o último cartão da grade para ocupar as duas colunas foi
+     removida: com um cartão oculto, os dois visíveis ficam lado a lado,
+     um em cada coluna. */
   .welcome-row{display:none!important}
   .stat-card.stat-unique{display:none!important}
+  .stats-grid{display:grid!important;grid-template-columns:1fr 1fr;gap:9px;margin:14px 0 28px}
+  .stats-grid .stat-card:not(.stat-unique){display:block!important}
   .welcome-row h2{font-size:20px;max-width:260px}
   .welcome-row p{font-size:11px;max-width:240px;line-height:1.5}
   .pokeball-art{width:70px;height:70px;border-width:6px;flex:0 0 70px}
   .pokeball-art:before{width:23px;height:23px;border-width:5px}
   .stats-grid{grid-template-columns:1fr 1fr;gap:9px;margin:14px 0 28px}
   .stat-card{padding:14px;min-height:108px}
-  .stat-card:last-child{grid-column:1/-1}
   .stat-value{font-size:24px}
   .stat-label{font-size:11px}
   .stat-foot{font-size:10px}

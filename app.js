@@ -112,7 +112,7 @@ function exportCollection(){
   const data=collection.filter(c=>{
     const k=`${c.id||""}|${normalize(c.name||"")}|${stripZeros(c.localId||"")}`;
     if(seen.has(k))return false;seen.add(k);return true;
-  }).map(c=>({id:c.id||"",name:c.name||"",localId:c.localId||"",setName:c.setName||"",lang:c.lang||"pt-br"}));
+  }).map(c=>({id:c.id||"",name:c.name||"",localId:c.localId||"",setTotal:c.setTotal??null,setName:c.setName||"",lang:c.lang||"pt-br"}));
   const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
   const url=URL.createObjectURL(blob);
   const a=document.createElement("a");a.href=url;a.download="collection.json";document.body.appendChild(a);a.click();a.remove();
@@ -170,12 +170,15 @@ function parseCsvRows(text){
     const pos=hasHeader?null:cells;
     const name=(hasHeader?get("name"):pos[0]||"").trim();
     const setName=(hasHeader?get("setName"):pos[1]||"").trim();
-    const localId=(hasHeader?get("localId"):pos[2]||"").trim();
+    // v16: o número aceita "055 / 165", "055/165", "055" ou "55".
+    // parseCardNumber separa o número da carta do total da coleção.
+    const numParsed=parseCardNumber(hasHeader?get("localId"):pos[2]||"");
+    const localId=numParsed.localId;
     const qRaw=hasHeader?get("quantity"):pos[3]||"";
     const q=Math.floor(Number(String(qRaw).replace(",",".")));
     const condRaw=(hasHeader?get("condition"):pos[4]||"").trim().toUpperCase();
     const langRaw=(hasHeader?get("lang"):pos[5]||"").trim().toLowerCase();
-    return {name,setName,localId,quantity:Number.isFinite(q)&&q>0?q:1,condition:["NM","LP","MP","HP","DM"].includes(condRaw)?condRaw:"NM",lang:langRaw.startsWith("en")?"en":"pt-br",manualPrice:parsePrice(hasHeader?get("manualPrice"):"")};
+    return {name,setName,localId,setTotal:numParsed.total,quantity:Number.isFinite(q)&&q>0?q:1,condition:["NM","LP","MP","HP","DM"].includes(condRaw)?condRaw:"NM",lang:langRaw.startsWith("en")?"en":"pt-br",manualPrice:parsePrice(hasHeader?get("manualPrice"):"")};
   }).filter(r=>r.name);
 }
 function buildCsvCatalogIndex(cards){
@@ -230,13 +233,27 @@ async function pickCsvEntry(entries,row,nameScore){
   const pool=withNum.length?withNum:entries;
   const sorted=[...pool].sort((a,b)=>a.id.localeCompare(b.id));
   const numberMatch=!!(row.localId&&sorted[0].localIds.has(stripZeros(row.localId)));
-  if(!row.setName)return {entry:sorted[0],nameScore,numberMatch,setMismatch:false,ambiguous:sorted.length>1};
-  // Com coleção informada, confirma pelo detalhe (até 3 candidatos).
-  for(const e of sorted.slice(0,3)){
+  const total=row.setTotal??null;
+  // v16: a coleção é OPCIONAL — com ela em branco, o reconhecimento funciona
+  // com nome + número e cai no primeiro candidato. O total da coleção
+  // (ex.: o 165 de "055 / 165") é usado como desempate: quando há várias
+  // impressões com o mesmo nome e número, o detalhe de cada candidata é
+  // consultado e a que tiver o total igual ao informado é preferida.
+  if(!row.setName&&total==null)return {entry:sorted[0],nameScore,numberMatch,setMismatch:false,ambiguous:sorted.length>1,totalMatch:false};
+  let totalOnly=null,setOnly=null;
+  for(const e of sorted.slice(0,5)){
     const det=await fetchCardDetail(API_EN,e.id);
-    if(det&&normalize(det.set?.name||"")===normalize(row.setName))return {entry:e,nameScore,numberMatch:!!(row.localId&&e.localIds.has(stripZeros(row.localId))),setMismatch:false,ambiguous:false};
+    if(!det)continue;
+    const detTotal=det.set?.printedTotal??det.set?.cardCount?.official;
+    const totalMatch=total!=null&&Number(detTotal)===Number(total);
+    const setMatch=!!row.setName&&normalize(det.set?.name||"")===normalize(row.setName);
+    if(totalMatch&&(!row.setName||setMatch))return {entry:e,nameScore,numberMatch:!!(row.localId&&e.localIds.has(stripZeros(row.localId))),setMismatch:false,ambiguous:false,totalMatch:true};
+    if(totalMatch&&!totalOnly)totalOnly=e;
+    if(setMatch&&!setOnly)setOnly=e;
   }
-  return {entry:sorted[0],nameScore,numberMatch,setMismatch:true,ambiguous:sorted.length>1};
+  if(totalOnly)return {entry:totalOnly,nameScore,numberMatch:!!(row.localId&&totalOnly.localIds.has(stripZeros(row.localId))),setMismatch:!!row.setName,ambiguous:false,totalMatch:true};
+  if(setOnly)return {entry:setOnly,nameScore,numberMatch:!!(row.localId&&setOnly.localIds.has(stripZeros(row.localId))),setMismatch:false,ambiguous:false,totalMatch:false};
+  return {entry:sorted[0],nameScore,numberMatch,setMismatch:!!row.setName,ambiguous:sorted.length>1,totalMatch:false};
 }
 function csvStatus(t){const el=$("csv-status");if(el)el.textContent=t||""}
 function openCsvDialog(title,html){
@@ -258,19 +275,19 @@ async function handleCsvFile(file){
     const rec=await recognizeCsvRow(rows[i],index);
     if(!rec){unrecognized.push(rows[i]);continue}
     const display=rec.entry.names.get(rows[i].lang)||rec.entry.names.get("en")||rec.entry.names.get("pt-br")||rows[i].name;
-    recognized.push({row:rows[i],entry:rec.entry,displayName:display,numberMatch:rec.numberMatch,setMismatch:rec.setMismatch,ambiguous:rec.ambiguous});
+    recognized.push({row:rows[i],entry:rec.entry,displayName:display,numberMatch:rec.numberMatch,setMismatch:rec.setMismatch,ambiguous:rec.ambiguous,totalMatch:rec.totalMatch});
   }
   csvStatus("");
   if(!recognized.length){
-    openCsvDialog("Importar CSV",`<p class="hint">Nenhuma das ${rows.length} linhas foi reconhecida com segurança. Confira os nomes (devem ser iguais aos do catálogo) e tente de novo.</p><ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(r.localId)}`:""}</li>`).join("")}</ul><div class="dialog-actions"><button class="primary-btn" id="csv-close" type="button">Fechar</button></div>`);
+    openCsvDialog("Importar CSV",`<p class="hint">Nenhuma das ${rows.length} linhas foi reconhecida com segurança. Confira os nomes (devem ser iguais aos do catálogo) e tente de novo. A coleção em branco não impede a importação — basta nome + número.</p><ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(formatCardNumber(r)||"")}`:""}</li>`).join("")}</ul><div class="dialog-actions"><button class="primary-btn" id="csv-close" type="button">Fechar</button></div>`);
     $("csv-close").onclick=()=>$("csv-dialog").close();return;
   }
   const overLimit=rows.length>100;
   openCsvDialog("Confirmar importação",`
-    <p class="hint">CSV com <strong>${rows.length} linhas</strong>: <strong>${recognized.length} reconhecidas</strong> e <strong>${unrecognized.length} não reconhecidas</strong> (não serão importadas). Cartas que já existem na coleção terão a quantidade somada, em vez de duplicar.</p>
+    <p class="hint">CSV com <strong>${rows.length} linhas</strong>: <strong>${recognized.length} reconhecidas</strong> e <strong>${unrecognized.length} não reconhecidas</strong> (não serão importadas). Cartas que já existem na coleção terão a quantidade somada, em vez de duplicar. <strong>A coleção em branco não impede a importação</strong> — o reconhecimento funciona com nome + número; a coleção e o total (ex.: o 165 de "055 / 165") só servem para confirmar qual impressão é, quando há mais de uma.</p>
     ${overLimit?`<p class="hint admin-warn">CSV grande: a cotação ao vivo respeita o limite de 10 consultas por minuto do MYP, então pode levar vários minutos para cotar todas — o prices.json do GitHub Actions cobre primeiro o que já estiver cotado.</p>`:""}
-    <ul class="csv-list">${recognized.slice(0,10).map(r=>`<li>${escapeHtml(r.displayName)} · ${escapeHtml(r.row.setName||"coleção não informada")} · nº ${escapeHtml(r.row.localId||"—")} · ${r.row.quantity}x${r.setMismatch?" · <em>coleção não confirmada no catálogo</em>":""}${r.ambiguous?" · <em>mais de uma impressão com esse nome — usando a primeira</em>":""}</li>`).join("")}${recognized.length>10?`<li>…e mais ${recognized.length-10}.</li>`:""}</ul>
-    ${unrecognized.length?`<p class="hint">Não reconhecidas:</p><ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(r.localId)}`:""}</li>`).join("")}</ul>`:""}
+    <ul class="csv-list">${recognized.slice(0,10).map(r=>`<li>${escapeHtml(r.displayName)} · ${escapeHtml(r.row.setName||"coleção não informada")} · nº ${escapeHtml(formatCardNumber(r.row)||"—")} · ${r.row.quantity}x${r.totalMatch?" · <em>impressão confirmada pelo total da coleção</em>":""}${r.setMismatch?" · <em>coleção não confirmada no catálogo</em>":""}${r.ambiguous?" · <em>mais de uma impressão com esse nome e número — coleção/total não confirmaram qual é; usando a primeira</em>":""}</li>`).join("")}${recognized.length>10?`<li>…e mais ${recognized.length-10}.</li>`:""}</ul>
+    ${unrecognized.length?`<p class="hint">Não reconhecidas:</p><ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(formatCardNumber(r)||"")}`:""}</li>`).join("")}</ul>`:""}
     <div class="dialog-actions"><button class="secondary-btn" id="csv-cancel" type="button">Cancelar</button><button class="primary-btn" id="csv-confirm" type="button">Importar ${recognized.length} cartas</button></div>`);
   $("csv-cancel").onclick=()=>$("csv-dialog").close();
   $("csv-confirm").onclick=async()=>{$("csv-dialog").close();await runCsvImport(recognized,unrecognized,rows.length)};
@@ -291,19 +308,24 @@ async function runCsvImport(recognized,unrecognized,totalRows){
   }
   for(const r of detailed){
     const det=r.detail;
-    const cardLike={id:r.entry.id,name:r.displayName,localId:det?.localId||r.row.localId,setName:det?.set?.name||r.row.setName||""};
+    // v16: o total da coleção vem do detalhe do catálogo quando houver
+    // (set.printedTotal / cardCount.official); senão, do número do CSV
+    // ("055 / 165"). Ele é guardado no item e usado na cotação ao vivo.
+    const detTotal=det?.set?.printedTotal??det?.set?.cardCount?.official;
+    const setTotal=Number.isFinite(Number(detTotal))&&Number(detTotal)>0?Number(detTotal):(r.row.setTotal??null);
+    const cardLike={id:r.entry.id,name:r.displayName,localId:det?.localId||r.row.localId,setName:det?.set?.name||r.row.setName||"",setTotal};
     let price=null,priceSource=null,avg=null,updatedAt=Date.now();
     if(r.row.manualPrice!=null){price=r.row.manualPrice;priceSource="Manual"}
     else if(ghCache){const f=findGhPrice(ghCache,cardLike);if(f&&f.entry&&(f.entry.min_price!=null||f.entry.avg_price!=null)){price=f.entry.min_price??f.entry.avg_price;avg=f.entry.avg_price??null;priceSource="MYP Cards (GitHub Actions)";updatedAt=f.updatedAtMs||Date.now()}}
-    const item={id:r.entry.id,lang:r.row.lang,name:r.displayName,setName:cardLike.setName,localId:cardLike.localId,image:det?.image?det.image+"/high.webp":"",quantity:r.row.quantity,condition:r.row.condition,addedAt:Date.now(),details:det?extractCardDetails(det):null,referencePrice:price,referenceAvgPrice:avg,priceUpdatedAt:updatedAt,priceSource};
+    const item={id:r.entry.id,lang:r.row.lang,name:r.displayName,setName:cardLike.setName,localId:cardLike.localId,setTotal,image:det?.image?det.image+"/high.webp":"",quantity:r.row.quantity,condition:r.row.condition,addedAt:Date.now(),details:det?extractCardDetails(det):null,referencePrice:price,referenceAvgPrice:avg,priceUpdatedAt:updatedAt,priceSource};
     const existing=collection.find(c=>itemKey(c)===itemKey(item));
-    if(existing){existing.quantity=(Number(existing.quantity)||1)+item.quantity;if(!existing.details&&item.details)existing.details=item.details;if(!existing.image&&item.image)existing.image=item.image;mergedCount++}
+    if(existing){existing.quantity=(Number(existing.quantity)||1)+item.quantity;if(!existing.details&&item.details)existing.details=item.details;if(!existing.image&&item.image)existing.image=item.image;if(!existing.setTotal&&item.setTotal)existing.setTotal=item.setTotal;mergedCount++}
     else{collection.push(item);newCount++}
     if(price==null){noPriceCount++;pendingLive.push(collection.find(c=>itemKey(c)===itemKey(item))||item)}
   }
   saveCollection();
   csvStatus("");
-  openCsvDialog("Importação concluída",`<p class="hint"><strong>${newCount} cartas novas</strong> importadas e <strong>${mergedCount} quantidades somadas</strong> a cartas que já existiam (de ${totalRows} linhas). ${unrecognized.length?`<strong>${unrecognized.length} não reconhecidas</strong> e não importadas.`:""}</p><p class="hint">Sem cotação por enquanto: <strong>${noPriceCount}</strong> — ${pendingLive.length?`a cotação ao vivo continua em segundo plano (limite de 10/min do MYP) e o preço aparece quando a consulta retornar.`:"todas já tinham preço do GitHub Actions ou manual."}</p>${unrecognized.length?`<ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(r.localId)}`:""}</li>`).join("")}</ul>`:""}<div class="dialog-actions"><button class="primary-btn" id="csv-close" type="button">Fechar</button></div>`);
+  openCsvDialog("Importação concluída",`<p class="hint"><strong>${newCount} cartas novas</strong> importadas e <strong>${mergedCount} quantidades somadas</strong> a cartas que já existiam (de ${totalRows} linhas). ${unrecognized.length?`<strong>${unrecognized.length} não reconhecidas</strong> e não importadas.`:""}</p><p class="hint">Sem cotação por enquanto: <strong>${noPriceCount}</strong> — ${pendingLive.length?`a cotação ao vivo continua em segundo plano (limite de 10/min do MYP) e o preço aparece quando a consulta retornar.`:"todas já tinham preço do GitHub Actions ou manual."}</p>${unrecognized.length?`<ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(formatCardNumber(r)||"")}`:""}</li>`).join("")}</ul>`:""}<div class="dialog-actions"><button class="primary-btn" id="csv-close" type="button">Fechar</button></div>`);
   $("csv-close").onclick=()=>$("csv-dialog").close();
   showToast(`CSV importado: ${newCount} novas, ${mergedCount} somadas.`);
   if(pendingLive.length)runCsvLivePrices(pendingLive);
@@ -319,7 +341,7 @@ async function runCsvLivePrices(items){
       const products=await fetchMypByName(item.name);
       const matches=products.filter(p=>mypNameMatches(p,item.name));
       const pool=matches.length?matches:products;
-      const scored=pool.map(p=>({p,score:mypNumberScore(p,item.localId,"")})).sort((a,b)=>b.score-a.score);
+      const scored=pool.map(p=>({p,score:mypNumberScore(p,item.localId,String(item.setTotal||""))})).sort((a,b)=>b.score-a.score);
       const best=scored[0]?.p;
       const min=best?best.min??best.avg:null;
       if(best&&min!=null){
@@ -395,7 +417,7 @@ function tile(c,editable){
   const d=c.details||null;
   const firstAttack=d&&Array.isArray(d.attacks)&&d.attacks.length?d.attacks[0]:null;
   const detailsLine=d?`<div class="tile-details"><span class="tile-hp">${d.hp!=null?`HP ${escapeHtml(d.hp)}`:"Sem HP"}</span>${firstAttack?`<span class="tile-attack" title="${escapeAttr(firstAttack.name)}">${escapeHtml(firstAttack.name)}${firstAttack.damage!=null&&firstAttack.damage!==""?` · ${escapeHtml(firstAttack.damage)}`:""}</span>`:`<span class="tile-attack">Sem ataque registrado</span>`}</div>`:"";
-  return `<article class="card-tile" data-key="${escapeAttr(itemKey(c))}" tabindex="0" role="button" aria-label="Ver detalhes de ${escapeAttr(c.name)}"><div class="tile-image">${img}</div><div class="tile-info"><strong title="${escapeAttr(c.name)}">${escapeHtml(c.name)}</strong><div class="tile-meta">${escapeHtml(c.setName||"Coleção não identificada")} · ${escapeHtml(c.localId||"")}</div>${detailsLine}<div class="tile-bottom">${editable?`<span class="qty-editor" data-key="${escapeAttr(itemKey(c))}"><button type="button" data-qty="-1" aria-label="Diminuir quantidade">−</button><input type="number" min="0" inputmode="numeric" value="${Number(c.quantity)||1}" aria-label="Quantidade"><button type="button" data-qty="1" aria-label="Aumentar quantidade">+</button></span>`:`<span class="tile-qty">${Number(c.quantity)||1}x</span>`}<span class="tile-price">${price}</span></div>${source}</div></article>`;
+  return `<article class="card-tile" data-key="${escapeAttr(itemKey(c))}" tabindex="0" role="button" aria-label="Ver detalhes de ${escapeAttr(c.name)}"><div class="tile-image">${img}</div><div class="tile-info"><strong title="${escapeAttr(c.name)}">${escapeHtml(c.name)}</strong><div class="tile-meta">${escapeHtml(c.setName||"Coleção não identificada")} · ${escapeHtml(formatCardNumber(c)||"")}</div>${detailsLine}<div class="tile-bottom">${editable?`<span class="qty-editor" data-key="${escapeAttr(itemKey(c))}"><button type="button" data-qty="-1" aria-label="Diminuir quantidade">−</button><input type="number" min="0" inputmode="numeric" value="${Number(c.quantity)||1}" aria-label="Quantidade"><button type="button" data-qty="1" aria-label="Aumentar quantidade">+</button></span>`:`<span class="tile-qty">${Number(c.quantity)||1}x</span>`}<span class="tile-price">${price}</span></div>${source}</div></article>`;
 }
 // Formata os dados completos de uma carta (detalhe TCGdex) para o diálogo e para a ficha da coleção.
 // Rótulos em pt-BR; nomes de carta/ataque/habilidade que só existem em inglês ficam em inglês, sem tradução inventada.
@@ -477,7 +499,7 @@ function openItemDetails(item){
     :item.id?`<div id="details-loading" class="card-details"><p class="detail-note">Carregando características…</p></div>`
     :`<div class="card-details"><p class="detail-note">Os dados completos desta carta não estavam salvos (versão antiga ou importação sem detalhe). Os dados básicos acima continuam válidos.</p></div>`;
   $("dialog-content").innerHTML=`<form method="dialog" class="dialog-top"><span>${escapeHtml(item.name)}</span><button class="icon-btn" aria-label="Fechar">✕</button></form>
-  <div class="dialog-card details-layout">${image?`<div class="details-img-wrap"><img src="${escapeAttr(image)}" alt="${escapeAttr(item.name)}"><button class="secondary-btn details-zoom-btn" id="details-zoom" type="button">Ampliar imagem</button></div>`:""}<div class="dialog-fields"><div class="detail-summary"><span><strong>Coleção</strong>${escapeHtml(item.setName||"—")}</span><span><strong>Número</strong>${escapeHtml(item.localId||"—")}</span><span><strong>Idioma</strong>${escapeHtml(langLabel)}</span><span><strong>Conservação</strong>${escapeHtml(item.condition||"—")}</span><span><strong>Quantidade</strong>${Number(item.quantity)||1}x</span><span><strong>Adicionada em</strong>${escapeHtml(added)}</span><span><strong>Preço de referência</strong><span id="details-price-value">${detailsPriceHtml(item)}</span></span></div></div></div>
+  <div class="dialog-card details-layout">${image?`<div class="details-img-wrap"><img src="${escapeAttr(image)}" alt="${escapeAttr(item.name)}"><button class="secondary-btn details-zoom-btn" id="details-zoom" type="button">Ampliar imagem</button></div>`:""}<div class="dialog-fields"><div class="detail-summary"><span><strong>Coleção</strong>${escapeHtml(item.setName||"—")}</span><span><strong>Número</strong>${escapeHtml(formatCardNumber(item)||"—")}</span><span><strong>Idioma</strong>${escapeHtml(langLabel)}</span><span><strong>Conservação</strong>${escapeHtml(item.condition||"—")}</span><span><strong>Quantidade</strong>${Number(item.quantity)||1}x</span><span><strong>Adicionada em</strong>${escapeHtml(added)}</span><span><strong>Preço de referência</strong><span id="details-price-value">${detailsPriceHtml(item)}</span></span></div></div></div>
   <div id="details-body">${detailsHtml}</div>
   <section class="myp-quote-box hidden" id="details-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Toque em “Buscar cotação” para consultar.</div><div id="myp-price-results"></div><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
   <div class="myp-quote-box hidden" id="details-edit-box"><div class="myp-quote-heading"><strong>Editar carta</strong></div><div class="dialog-fields"><label>Quantidade<input id="details-edit-qty" type="number" min="0" value="${Number(item.quantity)||1}"></label><label>Conservação<select id="details-edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option${c===(item.condition||"NM")?" selected":""}>${c}</option>`).join("")}</select></label><label>Preço manual (R$, opcional — em branco mantém o atual)<input id="details-edit-manual" inputmode="decimal" placeholder="ex.: 12,50"></label></div><div class="dialog-actions"><button class="secondary-btn" id="details-edit-cancel" type="button">Cancelar</button><button class="primary-btn" id="details-edit-save" type="button">Salvar alterações</button></div></div>
@@ -513,7 +535,7 @@ function openItemDetails(item){
     saveCollection();openItemDetails(item);showToast("Carta atualizada.");
   };
   $("details-remove").onclick=()=>{
-    if(!confirm(`Remover “${item.name}” (${item.setName||""} · ${item.localId||""}) da coleção?`))return;
+    if(!confirm(`Remover “${item.name}” (${item.setName||""} · ${formatCardNumber(item)||""}) da coleção?`))return;
     collection=collection.filter(c=>c!==item);saveCollection();dlg.close();showToast("Carta removida.");
   };
   // Carta sem detalhes salvos: busca o detalhe no TCGdex ao abrir a ficha.
@@ -526,6 +548,8 @@ function openItemDetails(item){
       const d=extractCardDetails(full);
       item.details=d;
       if(!item.setName&&d.setName)item.setName=d.setName;
+      const dt=setTotalOf(full);
+      if(!item.setTotal&&dt)item.setTotal=dt;
       saveCollection();
       if(dlg.open)openItemDetails(item);
     })();
@@ -546,7 +570,7 @@ function renderValue(){
   const unquotedUnits=unquoted.reduce((s,c)=>s+(Number(c.quantity)||1),0);
   const foot=$("value-quoted-foot");if(foot)foot.textContent=`${quotedUnits.toLocaleString("pt-BR")} ${quotedUnits===1?"unidade":"unidades"} com preço registrado`;
   const top=[...quoted].sort((a,b)=>Number(b.referencePrice)-Number(a.referencePrice))[0];
-  topEl.innerHTML=top?`<article class="value-top-card"><span>Carta mais valiosa (preço unitário)</span><strong>${escapeHtml(top.name)}</strong><span>${escapeHtml(top.setName||"")} · ${escapeHtml(top.localId||"")}</span><b>${money(top.referencePrice)}</b></article>`:"";
+  topEl.innerHTML=top?`<article class="value-top-card"><span>Carta mais valiosa (preço unitário)</span><strong>${escapeHtml(top.name)}</strong><span>${escapeHtml(top.setName||"")} · ${escapeHtml(formatCardNumber(top)||"")}</span><b>${money(top.referencePrice)}</b></article>`:"";
   if(!collection.length){
     listEl.innerHTML=`<div class="empty-state"><div class="empty-icon">▧</div><strong>Nenhuma carta por enquanto</strong><span>Escaneie sua primeira carta para começar a valorização.</span></div>`;
     return;
@@ -555,7 +579,7 @@ function renderValue(){
   listEl.innerHTML=rows.map(c=>{
     const q=Number(c.quantity)||1;
     const priced=withPrice(c);
-    return `<div class="value-row"><div class="value-row-main"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.setName||"")} · ${escapeHtml(c.localId||"")} · ${q}x</span></div><div class="value-row-price"><span>${priced?money(c.referencePrice):"Sem cotação"}</span><b>${priced?money(Number(c.referencePrice)*q):"—"}</b></div></div>`;
+    return `<div class="value-row"><div class="value-row-main"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.setName||"")} · ${escapeHtml(formatCardNumber(c)||"")} · ${q}x</span></div><div class="value-row-price"><span>${priced?money(c.referencePrice):"Sem cotação"}</span><b>${priced?money(Number(c.referencePrice)*q):"—"}</b></div></div>`;
   }).join("")+`<p class="hint">Cartas sem cotação: ${unquoted.length.toLocaleString("pt-BR")} diferentes (${unquotedUnits.toLocaleString("pt-BR")} unidades) não entram no total.</p>`;
 }
 function renderRecent(){
@@ -912,7 +936,7 @@ function openAddDialog(card){
   selectedMypPrice=null;
   const image=(card.image||"")+"/high.webp";
   const cardDetails=extractCardDetails(card);
-  $("dialog-content").innerHTML=`<div class="dialog-card"><img class="zoomable" data-zoom="${escapeAttr(image)}" src="${escapeAttr(image)}" onerror="this.onerror=null;this.src='${escapeAttr((card.image||"")+".png")}'" alt=""><div class="dialog-fields"><label>Nome<input id="edit-name" value="${escapeAttr(card.name||"")}"></label><label>Coleção<input id="edit-set" value="${escapeAttr(card.set?.name||"")}"></label><label>Número<input id="edit-number" value="${escapeAttr(card.localId||"")}"></label><label>Quantidade<input id="edit-qty" type="number" min="1" value="1"></label><label>Conservação<select id="edit-condition"><option>NM</option><option>LP</option><option>MP</option><option>HP</option><option>DM</option></select></label></div></div>
+  $("dialog-content").innerHTML=`<form method="dialog" class="dialog-top"><span>Confirmar carta</span><button class="icon-btn" aria-label="Fechar">✕</button></form><div class="dialog-card"><img class="zoomable" data-zoom="${escapeAttr(image)}" src="${escapeAttr(image)}" onerror="this.onerror=null;this.src='${escapeAttr((card.image||"")+".png")}'" alt=""><div class="dialog-fields"><label>Nome<input id="edit-name" value="${escapeAttr(card.name||"")}"></label><label>Coleção<input id="edit-set" value="${escapeAttr(card.set?.name||"")}"></label><label>Número<input id="edit-number" value="${escapeAttr(formatCardNumber(card)||card.localId||"")}"></label><label>Quantidade<input id="edit-qty" type="number" min="1" value="1"></label><label>Conservação<select id="edit-condition"><option>NM</option><option>LP</option><option>MP</option><option>HP</option><option>DM</option></select></label></div></div>
   ${formatCardDetailsHtml(cardDetails)}
   <section class="myp-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Consultando preços disponíveis…</div><button type="button" class="secondary-btn myp-search-btn" id="myp-search">Buscar cotação por nome e número</button><div id="myp-price-results"></div><label class="myp-manual">Ou informe o preço manualmente (R$)<input id="edit-manual-price" inputmode="decimal" placeholder="ex.: 12,50"></label><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
   <div class="dialog-actions"><button class="secondary-btn" id="cancel-add">Cancelar</button><button class="primary-btn" id="confirm-add">Adicionar à coleção</button></div>`;
@@ -924,14 +948,44 @@ function openAddDialog(card){
     const existing=collection.find(c=>c.id===id&&(c.lang||"pt-br")===selectedLang&&c.condition===$("edit-condition").value);
     const manual=parseFloat(String($("edit-manual-price")?.value||"").replace(/\./g,"").replace(",","."));
     const quoteData=(!selectedMypPrice&&Number.isFinite(manual)&&manual>=0)?{referencePrice:manual,referenceAvgPrice:null,priceUpdatedAt:Date.now(),priceSource:"Manual"}:selectedMypPrice?{referencePrice:selectedMypPrice.min_price??selectedMypPrice.avg_price??null,referenceAvgPrice:selectedMypPrice.avg_price??null,mypInternalCode:selectedMypPrice.internal_code??null,mypCardCode:selectedMypPrice.card_code??null,mypEditionCode:selectedMypPrice.edition_code??null,priceUpdatedAt:selectedMypPrice._ghUpdatedAtMs||Date.now(),priceSource:selectedMypPrice._gh?"MYP Cards (GitHub Actions)":selectedMypPrice._proxy?"MYP Cards (proxy Cloudflare)":"MYP Cards"}:{referencePrice:null};
-    if(existing){existing.quantity+=Math.max(1,Number($("edit-qty").value)||1);if(!existing.details&&cardDetails)existing.details=cardDetails;Object.assign(existing,quoteData)}
-    else collection.push({id,lang:selectedLang,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:$("edit-number").value.trim(),image:card.image?card.image+"/high.webp":"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,addedAt:Date.now(),details:cardDetails,...quoteData});
+    // v16: o campo Número aceita "055 / 165" — guarda o total junto com a carta.
+    const parsedAdd=parseCardNumber($("edit-number").value);
+    const addTotal=parsedAdd.total??setTotalOf(card);
+    if(existing){existing.quantity+=Math.max(1,Number($("edit-qty").value)||1);if(!existing.details&&cardDetails)existing.details=cardDetails;if(!existing.setTotal&&addTotal)existing.setTotal=addTotal;Object.assign(existing,quoteData)}
+    else collection.push({id,lang:selectedLang,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:parsedAdd.localId,setTotal:addTotal??null,image:card.image?card.image+"/high.webp":"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,addedAt:Date.now(),details:cardDetails,...quoteData});
     saveCollection();$("card-dialog").close();showToast(quoteData.referencePrice!=null?"Carta adicionada com cotação.":"Carta adicionada sem cotação.");if(isGhConfigured())showLocalOnlyBanner();navigate("collection");
   };
   $("myp-search").onclick=()=>lookupMypPrice(card);
   lookupGhPriceFirst(card);
 }
 const stripZeros=v=>String(v??"").trim().replace(/^0+(?=\d)/,"");
+// v16: número da carta no formato "055 / 165" (número / total da coleção).
+// Aceita "055 / 165", "055/165", "055 /165", "55/165", "055" e "55".
+// localId mantém os zeros à esquerda como impresso na carta (para exibir);
+// a comparação continua sem zeros (stripZeros). total é número ou null.
+function parseCardNumber(raw){
+  const s=String(raw??"").trim();
+  if(!s)return {localId:"",total:null};
+  const m=s.match(/^(\d+)\s*(?:\/\s*(\d+))?$/);
+  if(!m)return {localId:s,total:null};
+  return {localId:m[1],total:m[2]?parseInt(m[2],10):null};
+}
+// Total da coleção de um item da coleção (campo setTotal) ou de um detalhe
+// do catálogo (set.printedTotal / set.cardCount.official). Itens antigos
+// não têm setTotal e devolvem null — e continuam exibindo só o número.
+function setTotalOf(c){
+  if(!c)return null;
+  const t=c.setTotal??c.set?.printedTotal??c.set?.cardCount?.official;
+  return Number.isFinite(Number(t))&&Number(t)>0?Number(t):null;
+}
+// Exibição do número: "055 / 165" quando há total, senão só o número.
+function formatCardNumber(c){
+  if(!c)return "";
+  const localId=c.localId??c.local??"";
+  if(!localId)return "";
+  const t=setTotalOf(c);
+  return t?`${localId} / ${t}`:String(localId);
+}
 const escRe=v=>String(v).replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
 function mypField(p,...keys){for(const k of keys)if(p[k]!=null&&p[k]!=="")return p[k];return null}
 function mypNormalizeProduct(p){
@@ -1004,13 +1058,17 @@ async function lookupMypPrice(card){
   const status=$("myp-quote-status"),results=$("myp-price-results");
   if(!status||!results)return;
   const name=($("edit-name")?.value||card.name||"").trim();
-  const number=($("edit-number")?.value||card.localId||"").trim();
-  const total=card.set?.printedTotal||card.set?.cardCount?.official||"";
+  // v16: o campo Número aceita "055 / 165" — o total vai para o desempate
+  // do preço (mypNumberScore), junto com o total já salvo na carta.
+  const parsedNum=parseCardNumber($("edit-number")?.value||card.localId||"");
+  const number=parsedNum.localId;
+  const total=parsedNum.total??card.setTotal??card.set?.printedTotal??card.set?.cardCount?.official??"";
+  const numberLabel=formatCardNumber({localId:number,setTotal:total||null})||"";
   selectedMypPrice=null;results.innerHTML="";
   if(!name){status.textContent="Informe o nome da carta para buscar a cotação.";return}
   const btn=$("myp-search");if(btn)btn.disabled=true;
   try{
-    status.textContent=`Buscando “${name}”${number?` · nº ${number}`:""} no MYP Cards…`;
+    status.textContent=`Buscando “${name}”${numberLabel?` · nº ${numberLabel}`:""} no MYP Cards…`;
     let found=await fetchMypByName(name);
     // Se o nome completo não retornou nada, tenta só a primeira palavra (ex.: “Pikachu ex” → “Pikachu”).
     if(!found.length&&name.includes(" ")){
@@ -1025,8 +1083,8 @@ async function lookupMypPrice(card){
     const numbered=scored.filter(x=>x.score>0);
     const choices=(numbered.length?numbered:scored).map(x=>x.p);
     status.textContent=numbered.length
-      ?`Encontramos ${numbered.length} impressão(ões) com o nº ${number}. Toque na edição correta para usar o preço.`
-      :`Encontramos ${choices.length} impressão(ões) de “${name}”, mas nenhuma com o nº ${number||"informado"}. Escolha somente se a edição corresponder.`;
+      ?`Encontramos ${numbered.length} impressão(ões) com o nº ${numberLabel}. Toque na edição correta para usar o preço.`
+      :`Encontramos ${choices.length} impressão(ões) de “${name}”, mas nenhuma com o nº ${numberLabel||"informado"}. Escolha somente se a edição corresponder.`;
     results.innerHTML=choices.map((p,i)=>`<button type="button" class="myp-price-choice" data-myp-choice="${i}"><span class="myp-price-choice-main"><strong>${escapeHtml(p.title||name)}</strong><small>${escapeHtml(p.edition)} · ${escapeHtml(p.code)}</small></span><span class="myp-price-values">${p.min!=null?`<b>${money(p.min)}</b><small>menor</small>`:"<b>—</b><small>sem estoque</small>"}${p.avg!=null?`<b>${money(p.avg)}</b><small>média</small>`:""}</span></button>`).join("");
     results.querySelectorAll("[data-myp-choice]").forEach(b=>b.addEventListener("click",()=>{
       const p=choices[Number(b.dataset.mypChoice)];
