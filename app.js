@@ -16,6 +16,11 @@ let liveRecognitionEnabled = false;
 let stableLiveText = "";
 let stableLiveCount = 0;
 let liveReadCount = 0;
+// v33: scan contínuo com fila + borda adaptativa (OpenCV.js).
+let scanQueue = []; // {card, qty, queuedAt}
+let scanQueueBlockedKey = ""; // id|lang da última carta enfileirada (evita duplicar a mesma carta ainda em quadro)
+let cvReady = false, cvLoading = false, cvFailed = false;
+let overlayTimer = null, lastQuad = null, quadStableCount = 0, lockedQuad = null, lastQuadAt = 0;
 let selectedMypPrice = null;
 let collection = loadCollection();
 let toastTimer;
@@ -1149,8 +1154,11 @@ async function startCamera(){
     $("start-camera").textContent="Parar câmera";
     document.body.classList.add("camera-fullscreen");
     liveRecognitionEnabled=true;lastLiveText="";stableLiveText="";stableLiveCount=0;liveReadCount=0;
-    $("next-live-scan").classList.add("hidden");
     $("recognition-status").textContent="Câmera ativa. Inicializando reconhecimento automático…";
+    // v33: a detecção da borda (OpenCV.js) carrega em segundo plano; se falhar,
+    // o leitor continua com a moldura fixa e o recorte central de antes.
+    loadOpenCv();
+    startOverlayDetection();
     runLiveRecognition();
   }catch(err){
     stopCamera();showToast("Não foi possível abrir a câmera. Verifique a permissão.");
@@ -1159,6 +1167,7 @@ async function startCamera(){
 }
 function stopCamera(){
   liveRecognitionEnabled=false;
+  stopOverlayDetection();
   document.body.classList.remove("camera-fullscreen");
   if(scanTimer){clearTimeout(scanTimer);scanTimer=null}
   if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null}
@@ -1177,6 +1186,169 @@ $("photo-upload").addEventListener("change",async e=>{
   const file=e.target.files?.[0];if(!file)return;
   const reader=new FileReader();reader.onload=()=>{capturedDataUrl=reader.result;identifyImage(capturedDataUrl)};reader.readAsDataURL(file);e.target.value="";
 });
+// v33: borda adaptativa com OpenCV.js (WebAssembly, carregado sob demanda).
+// A cada ~220 ms procura o quadrilátero da carta no vídeo e desenha a borda
+// seguindo a posição e a inclinação dela: amarela enquanto acompanha, verde
+// quando trava (estável). Sem carta na tela, fica a moldura fixa de antes.
+// Se o OpenCV não carregar (offline, por exemplo), o leitor continua igual.
+async function loadOpenCv(){
+  if(cvReady||cvLoading||cvFailed)return;
+  cvLoading=true;
+  try{
+    if(!window.cv)await loadScript("https://docs.opencv.org/4.10.0/opencv.js");
+    if(!(window.cv&&window.cv.Mat)){
+      await new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>reject(new Error("Tempo esgotado ao carregar o OpenCV.")),25000);
+        window.cv.onRuntimeInitialized=()=>{clearTimeout(timer);resolve()};
+      });
+    }
+    cvReady=!!(window.cv&&window.cv.Mat);
+    if(!cvReady)cvFailed=true;
+  }catch{
+    cvFailed=true;
+    showToast("A borda adaptativa não carregou — o leitor continua com a moldura fixa.");
+  }finally{cvLoading=false}
+}
+function startOverlayDetection(){
+  stopOverlayDetection();
+  const tick=()=>{
+    if(!cameraStream){overlayTimer=null;return}
+    try{detectCardQuad()}catch{}
+    overlayTimer=setTimeout(tick,220);
+  };
+  tick();
+}
+function stopOverlayDetection(){
+  if(overlayTimer){clearTimeout(overlayTimer);overlayTimer=null}
+  lockedQuad=null;lastQuad=null;quadStableCount=0;
+  const ov=$("scan-overlay");
+  if(ov){const ctx=ov.getContext("2d");if(ctx)ctx.clearRect(0,0,ov.width,ov.height)}
+  $("camera-stage")?.classList.remove("has-quad");
+}
+function orderQuadPoints(pts){
+  // Ordena 4 pontos como topo-esquerda, topo-direita, base-direita, base-esquerda.
+  const bySum=[...pts].sort((a,b)=>(a.x+a.y)-(b.x+b.y));
+  const tl=bySum[0],br=bySum[3];
+  // Dos dois restantes, o topo-direita tem o maior (x-y) e a base-esquerda o menor.
+  const rest=[bySum[1],bySum[2]].sort((a,b)=>(b.x-b.y)-(a.x-a.y));
+  return [tl,rest[0],br,rest[1]];
+}
+const detectCanvas=document.createElement("canvas");
+function detectCardQuad(){
+  const video=$("camera-video");
+  if(!video||!video.videoWidth||!cvReady)return;
+  const stage=$("camera-stage"),ov=$("scan-overlay");
+  if(!stage||!ov)return;
+  const small=detectCanvas;
+  const SW=480,SH=Math.round(SW*video.videoHeight/video.videoWidth);
+  small.width=SW;small.height=SH;
+  small.getContext("2d",{willReadFrequently:true}).drawImage(video,0,0,SW,SH);
+  let src=null,gray=null,blur=null,edges=null,contours=null,hierarchy=null;
+  let quad=null;
+  try{
+    src=cv.imread(small);
+    gray=new cv.Mat();blur=new cv.Mat();edges=new cv.Mat();
+    cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);
+    cv.GaussianBlur(gray,blur,new cv.Size(5,5),0);
+    cv.Canny(blur,edges,50,150);
+    contours=new cv.MatVector();hierarchy=new cv.Mat();
+    cv.findContours(edges,contours,hierarchy,cv.RETR_EXTERNAL,cv.CHAIN_APPROX_SIMPLE);
+    const frameArea=SW*SH;
+    let bestArea=0;
+    for(let i=0;i<contours.size();i++){
+      const c=contours.get(i);
+      const area=cv.contourArea(c);
+      if(area<frameArea*0.10||area>frameArea*0.95||area<=bestArea)continue;
+      const peri=cv.arcLength(c,true);
+      const ap=new cv.Mat();
+      cv.approxPolyDP(c,ap,0.02*peri,true);
+      if(ap.rows===4&&cv.isContourConvex(ap)){
+        const pts=[];
+        for(let p=0;p<4;p++)pts.push({x:ap.data32S[p*2],y:ap.data32S[p*2+1]});
+        const ordered=orderQuadPoints(pts);
+        const topW=Math.hypot(ordered[1].x-ordered[0].x,ordered[1].y-ordered[0].y);
+        const botW=Math.hypot(ordered[2].x-ordered[3].x,ordered[2].y-ordered[3].y);
+        const leftH=Math.hypot(ordered[3].x-ordered[0].x,ordered[3].y-ordered[0].y);
+        const rightH=Math.hypot(ordered[2].x-ordered[1].x,ordered[2].y-ordered[1].y);
+        const ratio=((topW+botW)/2)/Math.max(1,(leftH+rightH)/2);
+        if(ratio>=0.45&&ratio<=1.1){bestArea=area;quad=ordered}
+      }
+      ap.delete();
+    }
+    if(quad){
+      lastQuadAt=Date.now();
+      if(lastQuad){
+        const move=Math.max(...quad.map((p,i)=>Math.hypot(p.x-lastQuad[i].x,p.y-lastQuad[i].y)));
+        quadStableCount=move<12?quadStableCount+1:0;
+      }else quadStableCount=0;
+      lastQuad=quad;
+      if(quadStableCount>=3){
+        const sx=video.videoWidth/SW,sy=video.videoHeight/SH;
+        lockedQuad=quad.map(p=>({x:p.x*sx,y:p.y*sy}));
+      }else lockedQuad=null;
+    }else{
+      lastQuad=null;quadStableCount=0;lockedQuad=null;
+    }
+  }finally{
+    if(contours)contours.delete();
+    if(hierarchy)hierarchy.delete();
+    if(edges)edges.delete();
+    if(blur)blur.delete();
+    if(gray)gray.delete();
+    if(src)src.delete();
+  }
+  // Desenha a borda no canvas sobre o vídeo (o vídeo usa object-fit:contain,
+  // então o mapeamento leva em conta o letterboxing).
+  const sw=stage.clientWidth,sh=stage.clientHeight;
+  if(ov.width!==sw||ov.height!==sh){ov.width=sw;ov.height=sh}
+  const ctx=ov.getContext("2d");
+  ctx.clearRect(0,0,sw,sh);
+  if(!quad){stage.classList.remove("has-quad");return}
+  stage.classList.add("has-quad");
+  const scale=Math.min(sw/video.videoWidth,sh/video.videoHeight);
+  const ox=(sw-video.videoWidth*scale)/2,oy=(sh-video.videoHeight*scale)/2;
+  const map=p=>({x:ox+p.x*(video.videoWidth/SW)*scale,y:oy+p.y*(video.videoHeight/SH)*scale});
+  const pts=quad.map(map);
+  const locked=quadStableCount>=3;
+  ctx.strokeStyle=locked?"#22c55e":"#f59e0b";
+  ctx.lineWidth=3;ctx.lineJoin="round";
+  ctx.beginPath();
+  pts.forEach((p,i)=>{if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y)});
+  ctx.closePath();ctx.stroke();
+  ctx.fillStyle=locked?"#22c55e":"#f59e0b";
+  pts.forEach(p=>{ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill()});
+}
+// v33: "desempena" a carta travada (perspectiva corrigida para 600×825) para
+// o OCR ler a carta inclinada como se estivesse reta. Só vale quando a borda
+// está verde (travada); sem trava, devolve null e o OCR usa o recorte fixo.
+function warpedCardCanvas(){
+  if(!lockedQuad||!cvReady)return null;
+  const video=$("camera-video");
+  if(!video||!video.videoWidth)return null;
+  const srcCanvas=document.createElement("canvas");
+  srcCanvas.width=video.videoWidth;srcCanvas.height=video.videoHeight;
+  srcCanvas.getContext("2d",{willReadFrequently:true}).drawImage(video,0,0);
+  let src=null,dst=null,M=null,srcPts=null,dstPts=null;
+  try{
+    src=cv.imread(srcCanvas);
+    const W=600,H=825;
+    srcPts=cv.matFromArray(4,1,cv.CV_32FC2,[lockedQuad[0].x,lockedQuad[0].y,lockedQuad[1].x,lockedQuad[1].y,lockedQuad[2].x,lockedQuad[2].y,lockedQuad[3].x,lockedQuad[3].y]);
+    dstPts=cv.matFromArray(4,1,cv.CV_32FC2,[0,0,W,0,W,H,0,H]);
+    M=cv.getPerspectiveTransform(srcPts,dstPts);
+    dst=new cv.Mat();
+    cv.warpPerspective(src,dst,M,new cv.Size(W,H));
+    const out=document.createElement("canvas");out.width=W;out.height=H;
+    cv.imshow(out,dst);
+    return out;
+  }catch{return null}
+  finally{
+    if(srcPts)srcPts.delete();
+    if(dstPts)dstPts.delete();
+    if(M)M.delete();
+    if(dst)dst.delete();
+    if(src)src.delete();
+  }
+}
 async function getOcrWorker(){
   if(ocrWorker)return ocrWorker;
   if(!window.Tesseract)await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
@@ -1255,38 +1427,49 @@ async function runLiveRecognition(){
   if(!liveRecognitionEnabled||scanBusy)return;
   scanBusy=true;
   try{
-    const frame=makeLiveFrame();
-    if(frame){
-      const worker=await getOcrWorker();
-      if(!liveRecognitionEnabled)return;
-      const base=drawSourceToCanvas(frame);
-      if(!base)return;
-      const {text}=await ocrTargeted(worker,base);
-      if(!liveRecognitionEnabled)return;
-      if(text.length>=5){
-        liveReadCount++;
-        // Confirma pelo NOME da carta no catálogo (e não pelo texto bruto, que muda a cada quadro por causa da arte).
-        const {selected}=await rankCandidates(text);
-        const best=selected.find(c=>c.exactName)||null;
-        const key=best?normalize(best.name):"";
-        if(key&&key===stableLiveText){stableLiveCount++}else{stableLiveCount=key?1:0;stableLiveText=key}
-        if(stableLiveCount>=2){
-          await renderCandidates(text,{live:true});
-          liveRecognitionEnabled=false;
-          $("next-live-scan").classList.remove("hidden");
-          $("recognition-status").textContent="Carta localizada. Leitura pausada para evitar trocas. Confira o resultado ou toque em ‘Ler próxima carta’.";
-        }else if(key){
-          // Mostra já a primeira leitura como prévia, para o usuário nunca ficar sem resposta.
-          await renderCandidates(text,{live:true});
-          $("recognition-status").textContent="Possível carta encontrada. Confirmando a leitura…";
-        }else if(liveReadCount>=4&&selected.length){
-          await renderCandidates(text,{live:true});
+    // v33: com a borda adaptativa ativa, o OCR só roda quando há uma carta
+    // enquadrada (quad detectado há pouco). Se a borda não detectar nada por
+    // mais de 8 s, volta ao recorte central fixo (para não travar o leitor
+    // quando o OpenCV não enxerga a carta).
+    const sinceQuad=Date.now()-lastQuadAt;
+    if(cvReady&&sinceQuad>1500&&sinceQuad<=8000){
+      $("recognition-status").textContent="Aponte a câmera para a carta — a borda vai acompanhar a carta.";
+    }else{
+      // v33: carta travada (borda verde) vai "desempenada" para o OCR;
+      // sem trava, usa o recorte central fixo de antes.
+      let frame=warpedCardCanvas();
+      if(!frame)frame=makeLiveFrame();
+      if(frame){
+        const worker=await getOcrWorker();
+        if(!liveRecognitionEnabled)return;
+        const base=drawSourceToCanvas(frame);
+        if(!base)return;
+        const {text}=await ocrTargeted(worker,base);
+        if(!liveRecognitionEnabled)return;
+        if(text.length>=5){
+          liveReadCount++;
+          // Confirma pelo NOME da carta no catálogo (e não pelo texto bruto, que muda a cada quadro por causa da arte).
+          const {selected}=await rankCandidates(text);
+          const best=selected.find(c=>c.exactName)||null;
+          const key=best?normalize(best.name):"";
+          const bestKey=best?`${best.id}|${best.lang||"pt-br"}`:"";
+          if(bestKey!==scanQueueBlockedKey)scanQueueBlockedKey="";
+          if(key&&key===stableLiveText){stableLiveCount++}else{stableLiveCount=key?1:0;stableLiveText=key}
+          if(stableLiveCount>=2){
+            // v33: scan contínuo — a carta entra na fila e a leitura continua,
+            // sem pausar. A lista de candidatos agora só aparece na leitura
+            // manual ("Identificar agora" / foto enviada).
+            if(best)await enqueueScannedCard(best);
+            stableLiveText="";stableLiveCount=0;
+          }else if(key){
+            $("recognition-status").textContent=`Possível carta: ${best.name} — confirmando a leitura…`;
+          }else{
+            $("recognition-status").textContent="Texto detectado, mas o nome da carta não foi reconhecido. Aproxime o topo da carta e evite reflexos.";
+          }
         }else{
-          $("recognition-status").textContent="Texto detectado, mas o nome da carta não foi reconhecido. Aproxime o topo da carta e evite reflexos.";
+          stableLiveText="";stableLiveCount=0;
+          $("recognition-status").textContent="Câmera ativa. Aproxime a carta e evite reflexos; procurando texto…";
         }
-      }else{
-        stableLiveText="";stableLiveCount=0;
-        $("recognition-status").textContent="Câmera ativa. Aproxime a carta e evite reflexos; procurando texto…";
       }
     }
   }catch(err){
@@ -1296,6 +1479,85 @@ async function runLiveRecognition(){
     if(liveRecognitionEnabled)scanTimer=setTimeout(runLiveRecognition,2000);
   }
 }
+// v33: fila de escaneadas. A carta reconhecida entra na fila (a mesma carta
+// ainda em quadro não entra duas vezes: o bloqueio só libera quando outra
+// carta — ou nada — aparece na câmera; se a mesma carta for escaneada de
+// novo depois disso, a quantidade na fila aumenta em vez de duplicar a linha).
+async function resolveScannedCard(brief){
+  const en=await fetchBestDetail(brief.id);
+  if(en)return {...en,lang:brief.lang,displayName:brief.lang==="pt-br"?brief.name:en.name};
+  const other=await fetchCardDetail(brief.lang==="pt-br"?API_PTBR:API_EN,brief.id);
+  return other?{...other,lang:brief.lang}:brief;
+}
+async function enqueueScannedCard(brief){
+  const card=await resolveScannedCard(brief);
+  const key=`${card.id}|${card.lang||"pt-br"}`;
+  if(key===scanQueueBlockedKey)return;
+  const existing=scanQueue.find(q=>`${q.card.id}|${q.card.lang||"pt-br"}`===key);
+  if(existing)existing.qty++;
+  else scanQueue.push({card,qty:1,queuedAt:Date.now()});
+  scanQueueBlockedKey=key;
+  renderScanQueue();
+  $("recognition-status").textContent=`${card.name} entrou na fila (${scanQueue.length} ${scanQueue.length===1?"carta":"cartas"}). Posicione a próxima carta.`;
+}
+function renderScanQueue(){
+  const list=$("scan-queue");if(!list)return;
+  $("scan-queue-count").textContent=`${scanQueue.length} ${scanQueue.length===1?"carta":"cartas"}`;
+  $("add-all-queued").disabled=!scanQueue.length;
+  if(!scanQueue.length){list.innerHTML=`<div class="scan-queue-empty">Nenhuma carta escaneada ainda. Aponte a câmera para uma carta.</div>`;return}
+  list.innerHTML=scanQueue.map((q,i)=>{
+    const c=q.card;
+    const img=c.image?c.image+"/high.webp":"";
+    return `<div class="scan-queue-item" data-queue="${i}" tabindex="0" role="button" aria-label="Revisar ${escapeAttr(c.name)}">${img?`<img src="${escapeAttr(img)}" alt="" loading="lazy">`:`<span class="scan-queue-noimg">▧</span>`}<div class="scan-queue-info"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.set?.name||"Coleção não informada")} · ${escapeHtml(c.localId||"")}${q.qty>1?` · ${q.qty}x`:""}</span></div><button class="scan-queue-remove" type="button" data-remove-queue="${i}" aria-label="Remover ${escapeAttr(c.name)} da fila">×</button></div>`;
+  }).join("");
+}
+// v33: adiciona a fila inteira de uma vez (quantidade 1, conservação NM).
+// O preço vem do levantamento do GitHub Actions (prices.json) quando existir;
+// sem ele, a carta entra sem cotação e pode ser cotada depois, na ficha.
+async function addAllQueued(){
+  if(!scanQueue.length)return;
+  const cache=await loadGhPrices().catch(()=>null);
+  let added=0;
+  for(const q of scanQueue){
+    const card=q.card;
+    const cardDetails=extractCardDetails(card);
+    const lang=card.lang||"pt-br";
+    const existing=collection.find(c=>c.id===card.id&&(c.lang||"pt-br")===lang&&c.condition==="NM");
+    let quoteData={referencePrice:null};
+    if(cache){
+      const f=findGhPrice(cache,card);
+      if(f&&f.entry&&(f.entry.min_price!=null||f.entry.avg_price!=null)){
+        const e=f.entry;
+        quoteData={referencePrice:e.min_price??e.avg_price??null,referenceAvgPrice:e.avg_price??null,mypInternalCode:e.myp_internal_code??null,mypCardCode:e.myp_card_code??null,mypEditionCode:e.myp_edition_code??null,priceUpdatedAt:f.updatedAtMs||Date.now(),priceSource:"MYP Cards (GitHub Actions)"};
+      }
+    }
+    const parsedAdd=parseCardNumber(formatCardNumber(card)||card.localId||"");
+    const addTotal=parsedAdd.total??setTotalOf(card);
+    if(existing){existing.quantity+=q.qty;if(!existing.details&&cardDetails)existing.details=cardDetails;if(!existing.setTotal&&addTotal)existing.setTotal=addTotal;Object.assign(existing,quoteData)}
+    else collection.push({id:card.id,lang,name:card.name,setName:card.set?.name||"",localId:parsedAdd.localId,setTotal:addTotal??null,image:card.image?card.image+"/high.webp":"",quantity:q.qty,condition:"NM",addedAt:Date.now(),details:cardDetails,...quoteData});
+    added++;
+  }
+  scanQueue=[];renderScanQueue();
+  saveCollection();
+  showToast(`${added} ${added===1?"carta adicionada":"cartas adicionadas"} à coleção.`);
+}
+$("scan-queue").addEventListener("click",e=>{
+  const rm=e.target.closest("[data-remove-queue]");
+  if(rm){scanQueue.splice(Number(rm.dataset.removeQueue),1);renderScanQueue();return}
+  const item=e.target.closest(".scan-queue-item");
+  if(item){
+    const q=scanQueue[Number(item.dataset.queue)];
+    if(q)openAddDialog(q.card,{keepCamera:!!cameraStream,queueIndex:Number(item.dataset.queue)});
+  }
+});
+$("scan-queue").addEventListener("keydown",e=>{
+  if(e.key!=="Enter"&&e.key!==" ")return;
+  const item=e.target.closest(".scan-queue-item");if(!item||e.target.closest("button"))return;
+  e.preventDefault();
+  const q=scanQueue[Number(item.dataset.queue)];
+  if(q)openAddDialog(q.card,{keepCamera:!!cameraStream,queueIndex:Number(item.dataset.queue)});
+});
+$("add-all-queued").addEventListener("click",addAllQueued);
 async function identifyImage(dataUrl){
   $("recognition-status").textContent="Analisando imagem…";
   $("candidate-list").innerHTML=`<div class="recognition-empty"><span>◌</span><strong>Processando imagem</strong><p>O reconhecimento local pode levar alguns segundos.</p></div>`;
@@ -1323,14 +1585,6 @@ function areOcrReadsConsistent(previous,current){
   let common=0;for(const word of a)if(b.has(word))common++;
   return common/Math.max(1,Math.min(a.size,b.size))>=0.62;
 }
-function resumeLiveRecognition(){
-  stableLiveText="";stableLiveCount=0;liveReadCount=0;lastLiveText="";
-  $("next-live-scan").classList.add("hidden");
-  $("candidate-list").innerHTML=`<div class="recognition-empty"><span>✧</span><strong>Procurando a próxima carta</strong><p>Centralize uma carta na moldura.</p></div>`;
-  $("recognition-status").textContent="Câmera ativa. Posicione a próxima carta.";
-  if(cameraStream){liveRecognitionEnabled=true;runLiveRecognition()}
-}
-$("next-live-scan").addEventListener("click",resumeLiveRecognition);
 function loadScript(src){return new Promise((resolve,reject)=>{const s=document.createElement("script");s.src=src;s.onload=resolve;s.onerror=()=>reject(new Error("Falha ao carregar o mecanismo OCR"));document.head.appendChild(s)})}
 function normalize(s){return (s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9\s-]/g," ").replace(/\s+/g," ").trim()}
 function levenshtein(a,b){
@@ -1498,8 +1752,11 @@ async function renderCandidates(ocrText,options={}){
   $("candidate-list").querySelectorAll(".candidate img.zoomable").forEach(im=>im.addEventListener("click",()=>openZoom(im.dataset.zoom||im.src,im.alt||"")));
   return hasExact;
 }
-function openAddDialog(card){
-  stopCamera();
+function openAddDialog(card,opts={}){
+  // v33: quando a ficha abre a partir da fila de escaneadas, a câmera fica
+  // ligada e só o OCR pausa; ao fechar o diálogo, a leitura retoma sozinha.
+  if(opts.keepCamera&&cameraStream){liveRecognitionEnabled=false}
+  else stopCamera();
   selectedMypPrice=null;
   const image=(card.image||"")+"/high.webp";
   const cardDetails=extractCardDetails(card);
@@ -1511,6 +1768,11 @@ function openAddDialog(card){
   // celular é só para a ficha de informações (details-page).
   $("card-dialog").classList.remove("details-page");
   $("card-dialog").showModal();
+  if(opts.keepCamera&&cameraStream){
+    $("card-dialog").addEventListener("close",()=>{
+      if(cameraStream){liveRecognitionEnabled=true;stableLiveText="";stableLiveCount=0;runLiveRecognition()}
+    },{once:true});
+  }
   $("cancel-add").onclick=()=>$("card-dialog").close();
   $("confirm-add").onclick=()=>{
     const id=card.id;
@@ -1523,6 +1785,8 @@ function openAddDialog(card){
     const addTotal=parsedAdd.total??setTotalOf(card);
     if(existing){existing.quantity+=Math.max(1,Number($("edit-qty").value)||1);if(!existing.details&&cardDetails)existing.details=cardDetails;if(!existing.setTotal&&addTotal)existing.setTotal=addTotal;Object.assign(existing,quoteData)}
     else collection.push({id,lang:selectedLang,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:parsedAdd.localId,setTotal:addTotal??null,image:card.image?card.image+"/high.webp":"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,addedAt:Date.now(),details:cardDetails,...quoteData});
+    // v33: se a carta veio da fila de escaneadas, ela sai da fila ao ser adicionada.
+    if(opts.queueIndex!=null){scanQueue.splice(opts.queueIndex,1);renderScanQueue()}
     saveCollection();$("card-dialog").close();showToast(quoteData.referencePrice!=null?"Carta adicionada com cotação.":"Carta adicionada sem cotação.");if(isGhConfigured())showLocalOnlyBanner();navigate("collection");
   };
   $("myp-search").onclick=()=>lookupMypPrice(card);

@@ -100,6 +100,11 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 /* EXCEÇÃO ESCURA: palco da câmera — o vídeo precisa de fundo escuro. */
 .camera-stage{height:360px;background:#0b0d11;border:1px solid #343c49;border-radius:14px;position:relative;overflow:hidden;display:grid;place-items:center}
 .camera-stage video,.camera-stage canvas{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}
+/* v33: canvas da borda adaptativa (OpenCV.js) — fica sobre o vídeo e sobre a
+   moldura fixa; quando há um quadrilátero detectado, a moldura fixa some e
+   só a borda que acompanha a carta aparece. */
+#scan-overlay{z-index:3;pointer-events:none}
+.camera-stage.has-quad .scan-frame{opacity:0;transition:opacity .2s}
 .camera-placeholder{position:relative;z-index:1;text-align:center;display:flex;flex-direction:column;align-items:center;gap:9px;padding:25px;max-width:310px}
 .camera-placeholder strong{font-size:14px;color:#f3f5f8}
 .camera-placeholder span{font-size:12px;color:#cbd5e1;line-height:1.5}
@@ -110,6 +115,24 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 .scan-frame i:nth-child(2){top:-1px;right:-1px;border-width:3px 3px 0 0}
 .scan-frame i:nth-child(3){bottom:-1px;left:-1px;border-width:0 0 3px 3px}
 .scan-frame i:nth-child(4){bottom:-1px;right:-1px;border-width:0 3px 3px 0}
+/* v33: fila de escaneadas — as cartas reconhecidas vão entrando aqui sem
+   pausar a câmera; toque numa carta para revisar, ou adicione todas. */
+.scan-queue{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+.scan-queue-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:9px}
+.scan-queue-head strong{font-size:14px}
+.scan-queue-head span{font-size:11px;color:var(--muted)}
+.scan-queue-list{display:grid;gap:8px;max-height:220px;overflow:auto;margin-bottom:10px}
+.scan-queue-empty{font-size:12px;color:var(--muted);border:1px dashed #d1d5db;border-radius:12px;padding:12px;text-align:center}
+.scan-queue-item{display:flex;align-items:center;gap:10px;background:#f7f8fa;border:1px solid var(--line);border-radius:12px;padding:8px 10px;cursor:pointer}
+.scan-queue-item img{width:36px;height:50px;object-fit:cover;border-radius:4px;flex:0 0 auto}
+.scan-queue-noimg{width:36px;height:50px;display:grid;place-items:center;background:#e8e9ed;border-radius:4px;color:#9ca3af;font-size:18px;flex:0 0 auto}
+.scan-queue-info{display:grid;gap:2px;min-width:0;flex:1}
+.scan-queue-info strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scan-queue-info span{font-size:11px;color:var(--muted)}
+.scan-queue-remove{border:0;background:transparent;font-size:18px;color:#9ca3af;cursor:pointer;padding:4px 6px;line-height:1}
+.scan-queue-remove:hover{color:#dc2626}
+#add-all-queued{width:100%}
+.scan-queue .hint{margin:9px 0 0}
 .camera-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
 .camera-actions button:disabled{opacity:.4;cursor:not-allowed}
 .hint{font-size:11px;color:#6b7280;line-height:1.5}

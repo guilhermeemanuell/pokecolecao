@@ -14,12 +14,13 @@
 <body>
   <div class="app-shell">
     <aside class="sidebar">
-      <a class="brand" href="#" data-page="collection">
+      <a class="brand" href="#" data-page="home">
         <span class="brand-mark">P</span><span>Poké<span class="brand-accent">Coleção</span></span>
       </a>
       <nav class="side-nav">
-        <button class="nav-item active" data-page="collection"><span>▤</span> Minha coleção</button>
+        <button class="nav-item active" data-page="home"><span>▦</span> Visão geral</button>
         <button class="nav-item" data-page="scanner"><span>⌗</span> Leitor de cartas</button>
+        <button class="nav-item" data-page="collection"><span>▤</span> Minha coleção</button>
         <button class="nav-item" data-page="value"><span>↗</span> Valorização</button>
         <button class="nav-item" data-page="admin"><span>⚙</span> Administração</button>
       </nav>
@@ -32,7 +33,7 @@
       <header class="topbar">
         <div>
           <div class="eyebrow">POKÉMON TRADING CARD GAME</div>
-          <div class="title-row"><h1 id="page-title">Minha coleção</h1><span class="version-chip" id="version-chip" title="Versão do aplicativo instalada neste aparelho"></span></div>
+          <div class="title-row"><h1 id="page-title">Visão geral</h1><span class="version-chip" id="version-chip" title="Versão do aplicativo instalada neste aparelho"></span></div>
         </div>
       </header>
 
@@ -41,10 +42,51 @@
         <span class="sync-banner-actions"><button class="primary-btn" id="update-reload" type="button">Atualizar agora</button><button class="text-btn" id="update-dismiss" type="button">Depois</button></span>
       </div>
 
+      <section class="page active" id="page-home">
+        <div class="welcome-row">
+          <div>
+            <h2>Sua coleção, <span class="gradient-text">em um só lugar.</span></h2>
+            <p>Organize suas cartas e acompanhe o valor da sua coleção.</p>
+          </div>
+          <div class="pokeball-art" aria-hidden="true"><span></span></div>
+        </div>
+
+        <div class="sync-banner hidden" id="sync-banner-home" role="status">
+          <span class="sync-banner-text"></span>
+          <span class="sync-banner-actions"><button class="primary-btn sync-banner-download" type="button">Baixar agora</button><button class="text-btn sync-banner-dismiss" type="button">Depois</button></span>
+        </div>
+
+        <div class="stats-grid">
+          <article class="stat-card">
+            <div class="stat-label">Cartas cadastradas</div>
+            <div class="stat-value" id="stat-cards">0</div>
+            <div class="stat-foot">Unidades na coleção</div>
+          </article>
+          <article class="stat-card featured">
+            <div class="stat-label">Valor estimado</div>
+            <div class="stat-value" id="stat-value">—</div>
+            <div class="stat-foot">Cotações <a href="https://mypcards.com" target="_blank" rel="noopener">MYP Cards</a></div>
+          </article>
+          <article class="stat-card stat-unique">
+            <div class="stat-label">Cartas diferentes</div>
+            <div class="stat-value" id="stat-unique">0</div>
+            <div class="stat-foot">Impressões cadastradas</div>
+          </article>
+        </div>
+
+        <div class="section-heading">
+          <div><h3>Adicionadas recentemente</h3><p>Suas últimas cartas cadastradas</p></div>
+          <button class="text-btn" data-page="collection">Ver coleção →</button>
+        </div>
+        <div class="card-grid compact-grid" id="recent-grid">
+          <div class="empty-state"><div class="empty-icon">▧</div><strong>Sua coleção começa aqui</strong><span>Leia sua primeira carta para adicioná-la.</span><button class="primary-btn" data-page="scanner">Abrir leitor</button></div>
+        </div>
+      </section>
+
       <section class="page" id="page-scanner">
         <div class="scanner-layout">
           <div class="scanner-panel">
-            <div class="section-heading no-margin"><div><h3>Leitor de cartas</h3><p>Centralize a carta na moldura. A identificação acontece automaticamente.</p></div><span class="live-pill">CÂMERA</span></div>
+            <div class="section-heading no-margin"><div><h3>Leitor de cartas</h3><p>Aponte a câmera para a carta. A leitura é contínua: as cartas vão para a fila abaixo.</p></div><span class="live-pill">CÂMERA</span></div>
             <div class="api-limit-panel" aria-live="polite">
               <div class="api-limit-top"><div><span class="api-limit-label">CONSULTAS DE PREÇO · MYP CARDS</span><strong id="myp-count">0/10</strong></div><div class="api-timer"><span>Próxima liberação</span><strong id="myp-countdown">—</strong></div></div>
               <div class="api-limit-track" id="myp-progress" aria-label="Consultas utilizadas"><span id="myp-progress-fill"></span></div>
@@ -59,12 +101,20 @@
                 <span>Abra a câmera e mantenha a carta inteira dentro da moldura.</span>
               </div>
               <div class="scan-frame"><i></i><i></i><i></i><i></i></div>
+              <canvas id="scan-overlay" aria-hidden="true"></canvas>
             </div>
             <div class="camera-actions">
               <button class="secondary-btn" id="start-camera">Abrir câmera</button>
               <button class="primary-btn" id="capture-card" disabled>Identificar agora</button>
-              <button class="secondary-btn hidden" id="next-live-scan" type="button">Ler próxima carta</button>
               <label class="upload-btn">Enviar foto <input type="file" id="photo-upload" accept="image/*" capture="environment" hidden></label>
+            </div>
+            <div class="scan-queue" id="scan-queue-wrap">
+              <div class="scan-queue-head"><strong>Escaneadas agora</strong><span id="scan-queue-count">0 cartas</span></div>
+              <div class="scan-queue-list" id="scan-queue">
+                <div class="scan-queue-empty">Nenhuma carta escaneada ainda. Aponte a câmera para uma carta.</div>
+              </div>
+              <button class="primary-btn" id="add-all-queued" type="button" disabled>Adicionar todas à coleção</button>
+              <p class="hint">Toque numa carta da fila para revisar antes de adicionar. A mesma carta só entra de novo na fila depois que outra carta (ou nada) aparecer na câmera.</p>
             </div>
             <p class="hint">A câmera exige HTTPS ou localhost. A foto é processada no navegador e não é enviada para um servidor por este protótipo.</p>
           </div>
@@ -79,7 +129,7 @@
         </div>
       </section>
 
-      <section class="page active" id="page-collection">
+      <section class="page" id="page-collection">
         <div class="section-heading collection-heading">
           <div><h3>Todas as cartas</h3><p id="collection-subtitle">0 cartas na sua coleção</p></div>
           <div class="collection-tools"><input id="collection-search" class="search-input" placeholder="Buscar na coleção..." type="search"><select id="collection-filter" class="select-input" aria-label="Filtrar coleção"><option value="default" selected>Padrão</option></select></div>
@@ -103,11 +153,6 @@
             <div class="stat-foot">Soma do preço de referência × quantidade, só das cartas com cotação</div>
           </article>
           <article class="stat-card">
-            <div class="stat-label">Carta mais valiosa</div>
-            <div class="stat-value" id="value-top-price">—</div>
-            <div class="stat-foot" id="value-top-name">Nenhuma carta com cotação</div>
-          </article>
-          <article class="stat-card">
             <div class="stat-label">Com cotação</div>
             <div class="stat-value" id="value-quoted">0</div>
             <div class="stat-foot" id="value-quoted-foot">Cartas diferentes com preço registrado</div>
@@ -118,6 +163,7 @@
             <div class="stat-foot">Cartas diferentes sem preço registrado</div>
           </article>
         </div>
+        <div class="value-top" id="value-top"></div>
         <div class="section-heading"><div><h3>Valor por carta</h3><p>Preço de referência × quantidade</p></div></div>
         <div id="value-list" class="value-list"></div>
         <p class="hint value-note">Cotações do MYP Cards ou informadas manualmente, referentes a cartas avulsas não graduadas. Os valores não refletem a condição específica (NM, LP, MP, HP ou DM) da sua carta física e podem mudar com o mercado. Nenhum preço fictício é exibido: sem cotação, a carta entra como “Sem cotação” e não soma no total. Fonte: <a href="https://mypcards.com" target="_blank" rel="noopener">MYP Cards ↗</a></p>
@@ -247,8 +293,9 @@
   </div>
 
   <nav class="mobile-nav">
-    <button class="active" data-page="collection"><span>▤</span>Coleção</button>
+    <button class="active" data-page="home"><span>▦</span>Início</button>
     <button data-page="scanner"><span>⌗</span>Leitor</button>
+    <button data-page="collection"><span>▤</span>Coleção</button>
     <button data-page="value"><span>↗</span>Valor</button>
     <button data-page="admin"><span>⚙</span>Admin</button>
   </nav>
