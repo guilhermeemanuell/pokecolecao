@@ -32,7 +32,7 @@
       <header class="topbar">
         <div>
           <div class="eyebrow">POKÉMON TRADING CARD GAME</div>
-          <div class="title-row"><h1 id="page-title">Visão geral</h1><span class="version-chip" id="version-chip" title="Versão do PWA instalada neste aparelho">v20</span></div>
+          <div class="title-row"><h1 id="page-title">Visão geral</h1><span class="version-chip" id="version-chip" title="Versão do PWA instalada neste aparelho"></span></div>
         </div>
         <button class="primary-btn" id="quick-scan">＋ Escanear carta</button>
       </header>
@@ -272,10 +272,10 @@
           <button class="secondary-btn" id="check-update" type="button">Verificar atualização</button>
         </div>
         <p class="hint" id="update-status" aria-live="polite"></p>
-        <p class="hint" id="app-version">PokéColeção v20 — se este selo mostrar uma versão mais antiga, o aparelho ainda está com o PWA em cache antigo: feche o app e reabra.</p>
+        <p class="hint" id="app-version">PokéColeção — se este selo mostrar uma versão mais antiga, o aparelho ainda está com o PWA em cache antigo: feche o app e reabra.</p>
       </section>
 
-      <footer class="app-footer"><span>PokéColeção v20 · Reconhecimento local experimental</span><span>Catálogo: <a href="https://tcgdex.dev/" target="_blank" rel="noopener">TCGdex</a></span></footer>
+      <footer class="app-footer"><span id="app-footer-version">PokéColeção · Reconhecimento local experimental</span><span>Catálogo: <a href="https://tcgdex.dev/" target="_blank" rel="noopener">TCGdex</a></span></footer>
     </main>
   </div>
 
@@ -305,6 +305,7 @@
     <div id="csv-dialog-content"></div>
   </dialog>
   <div id="toast" class="toast" role="status"></div>
+  <script src="version.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

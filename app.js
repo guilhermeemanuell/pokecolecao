@@ -1,10 +1,7 @@
-// v19: versão do app em execução — FONTE ÚNICA no JS para tudo que é
-// dinâmico (selo do Admin, banner de atualização e checagem de versão).
-// O chip do topo e o rodapé são HTML estático e também dizem v19, para
-// aparecerem mesmo que este arquivo falhe. Ao subir de versão, troque
-// APP_VERSION, APP_CACHE_NAME e os textos estáticos no index.html juntos.
-const APP_VERSION = "v20";
-const APP_CACHE_NAME = "pokecolecao-shell-v20";
+// A versão vem de version.js (carregado antes deste arquivo) — FONTE ÚNICA.
+// Para subir de versão, edite só version.js: o nome do cache do service
+// worker, o chip do topo, o rodapé e o selo do Admin derivam dele.
+const APP_CACHE_NAME = `pokecolecao-shell-${APP_VERSION}`;
 const API_EN = "https://api.tcgdex.net/v2/en";
 const API_PTBR = "https://api.tcgdex.net/v2/pt-br";
 const DB_KEY = "pokecolecao.collection.v1";
@@ -113,20 +110,84 @@ async function applyGhPricesToCollection(){
   if(changed)saveCollection();
   return changed;
 }
+// Preço manual da carta (número) ou null. Vai no collection.json para o robô
+// saber quais cartas têm preço digitado à mão e conferi-las todo dia.
+function manualPriceOf(c){
+  if(!c||c.priceSource!=="Manual")return null;
+  const n=Number(c.referencePrice);
+  return c.referencePrice!==null&&c.referencePrice!==""&&Number.isFinite(n)?n:null;
+}
 function exportCollection(){
   if(!collection.length){showToast("Nenhuma carta na coleção para exportar.");return}
-  const seen=new Set();
-  const data=collection.filter(c=>{
+  const byKey=new Map();
+  collection.forEach(c=>{
     const k=`${c.id||""}|${normalize(c.name||"")}|${stripZeros(c.localId||"")}`;
-    if(seen.has(k))return false;seen.add(k);return true;
-  }).map(c=>({id:c.id||"",name:c.name||"",localId:c.localId||"",setTotal:c.setTotal??null,setName:c.setName||"",lang:c.lang||"pt-br"}));
+    const manual=manualPriceOf(c);
+    const prev=byKey.get(k);
+    if(prev){if(prev.manualPrice==null&&manual!=null)prev.manualPrice=manual;return}
+    byKey.set(k,{id:c.id||"",name:c.name||"",localId:c.localId||"",setTotal:c.setTotal??null,setName:c.setName||"",lang:c.lang||"pt-br",manualPrice:manual});
+  });
+  const data=[...byKey.values()];
   const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
   const url=URL.createObjectURL(blob);
   const a=document.createElement("a");a.href=url;a.download="collection.json";document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
-  showToast(`collection.json exportado com ${data.length} ${data.length===1?"carta":"cartas"}.`);
+  const nManual=data.filter(d=>d.manualPrice!=null).length;
+  showToast(`collection.json exportado com ${data.length} ${data.length===1?"carta":"cartas"}${nManual?` (${nManual} com preço manual para conferência)`:""}.`);
 }
 
+// --- Conferência diária de preços manuais ---
+// O robô (update-prices.mjs) consulta TODAS as cartas do collection.json —
+// as de preço manual primeiro — e grava prices.json com a data (updatedAt).
+// Aqui o app compara: se o catálogo do MYP passou a ter cotação para uma carta
+// cujo preço foi digitado à mão ANTES desse levantamento, a cotação do catálogo
+// substitui o valor manual (o valor manual antigo fica guardado em
+// manualPriceBackup). Se o catálogo ainda não tem preço, o manual é mantido e
+// só se registra a data da conferência (manualCheckedAt).
+async function reconcileManualPrices(){
+  const cache=await loadGhPrices();if(!cache||!cache.updatedAtMs)return 0;
+  let replaced=0,checked=0;
+  collection.forEach(c=>{
+    if(c.priceSource!=="Manual")return;
+    if(Number(c.priceUpdatedAt)>=cache.updatedAtMs)return;   // manual mais novo que o levantamento: ainda não foi conferido
+    if(c.manualCheckedAt===cache.updatedAtMs)return;          // este levantamento já foi aplicado
+    const found=findGhPrice(cache,c);
+    if(!found||!found.entry)return;                           // carta fora do collection.json do robô: não conferida
+    const e=found.entry,catalog=e.min_price??e.avg_price??null;
+    if(catalog!=null&&Number.isFinite(Number(catalog))&&Number(catalog)>0){
+      c.manualPriceBackup=Number(c.referencePrice);
+      c.referencePrice=Number(catalog);
+      c.referenceAvgPrice=e.avg_price??null;
+      c.mypInternalCode=e.myp_internal_code??null;
+      c.mypCardCode=e.myp_card_code??null;
+      c.mypEditionCode=e.myp_edition_code??null;
+      c.priceUpdatedAt=cache.updatedAtMs;
+      c.priceSource="MYP Cards (GitHub Actions)";
+      c.manualCheckedAt=cache.updatedAtMs;
+      replaced++;
+    }else{
+      c.manualCheckedAt=cache.updatedAtMs;                    // conferido: continua sem cotação no catálogo
+      checked++;
+    }
+  });
+  if(replaced||checked)saveCollection();
+  if(replaced)showToast(`${replaced} ${replaced===1?"preço manual substituído":"preços manuais substituídos"} por cotação do MYP Cards.`);
+  return replaced;
+}
+// Mantém o app aberto por dias em dia com o levantamento diário: ao voltar
+// para a aba, relê o prices.json no máximo a cada 6 horas.
+const GH_RECHECK_KEY="pokecolecao.prices.recheckAt.v1";
+async function refreshGhPricesIfStale(force){
+  try{
+    const last=Number(localStorage.getItem(GH_RECHECK_KEY))||0;
+    if(!force&&Date.now()-last<6*3600*1000)return;
+    localStorage.setItem(GH_RECHECK_KEY,String(Date.now()));
+    ghPricesLoaded=false;ghPricesPromise=null;ghPricesCache=null;
+    await loadGhPrices();
+    await applyGhPricesToCollection();
+    await reconcileManualPrices();
+  }catch{}
+}
 
 // ==================== v15: importação de CSV ====================
 // O CSV é reconhecido no catálogo TCGdex e cotado nesta ordem:
@@ -598,7 +659,10 @@ let detailsFetchToken=0;
 function detailsPriceHtml(item){
   const hasPrice=item.referencePrice!==null&&item.referencePrice!==undefined&&item.referencePrice!==""&&Number.isFinite(Number(item.referencePrice));
   if(!hasPrice)return "Sem cotação";
-  const src=item.priceSource?` <span class="details-price-src">(${escapeHtml(item.priceSource)})</span>`:"";
+  let srcText=item.priceSource||"";
+  if(item.priceSource==="Manual"&&item.manualCheckedAt)srcText+=` · conferido pelo robô em ${formatGhUpdated(new Date(Number(item.manualCheckedAt)).toISOString())}, sem cotação no catálogo`;
+  if(item.manualPriceBackup!=null&&item.priceSource!=="Manual")srcText+=` · substitui o manual de ${money(item.manualPriceBackup)}`;
+  const src=srcText?` <span class="details-price-src">(${escapeHtml(srcText)})</span>`:"";
   const link=item.priceSource&&item.priceSource.startsWith("MYP Cards")?` <a href="https://mypcards.com" target="_blank" rel="noopener">MYP Cards ↗</a>`:"";
   return `${money(item.referencePrice)}${src}${link}`;
 }
@@ -663,7 +727,7 @@ function openItemDetails(item){
     }
     item.condition=$("details-edit-condition")?.value||item.condition;
     const manual=parseFloat(String($("details-edit-manual")?.value||"").replace(/\./g,"").replace(",","."));
-    if(Number.isFinite(manual)&&manual>=0){item.referencePrice=manual;item.referenceAvgPrice=null;item.priceUpdatedAt=Date.now();item.priceSource="Manual"}
+    if(Number.isFinite(manual)&&manual>=0){item.referencePrice=manual;item.referenceAvgPrice=null;item.priceUpdatedAt=Date.now();item.priceSource="Manual";item.manualCheckedAt=null;item.manualPriceBackup=null}
     saveCollection();openItemDetails(item);showToast("Carta atualizada.");
   };
   $("details-remove").onclick=()=>{
@@ -1131,7 +1195,7 @@ function openAddDialog(card){
   selectedMypPrice=null;
   const image=(card.image||"")+"/high.webp";
   const cardDetails=extractCardDetails(card);
-  $("dialog-content").innerHTML=`<form method="dialog" class="dialog-top"><span>Confirmar carta</span><button class="icon-btn" aria-label="Fechar">✕</button></form><div class="dialog-card"><img class="zoomable" data-zoom="${escapeAttr(image)}" src="${escapeAttr(image)}" onerror="this.onerror=null;this.src='${escapeAttr((card.image||"")+".png")}'" alt=""><div class="dialog-fields"><label>Nome<input id="edit-name" value="${escapeAttr(card.name||"")}"></label><label>Coleção<input id="edit-set" value="${escapeAttr(card.set?.name||"")}"></label><label>Número<input id="edit-number" value="${escapeAttr(formatCardNumber(card)||card.localId||"")}"></label><label>Quantidade<input id="edit-qty" type="number" min="1" value="1"></label><label>Conservação<select id="edit-condition"><option>NM</option><option>LP</option><option>MP</option><option>HP</option><option>DM</option></select></label></div></div>
+  $("dialog-content").innerHTML=`<div class="dialog-card"><img class="zoomable" data-zoom="${escapeAttr(image)}" src="${escapeAttr(image)}" onerror="this.onerror=null;this.src='${escapeAttr((card.image||"")+".png")}'" alt=""><div class="dialog-fields"><label>Nome<input id="edit-name" value="${escapeAttr(card.name||"")}"></label><label>Coleção<input id="edit-set" value="${escapeAttr(card.set?.name||"")}"></label><label>Número<input id="edit-number" value="${escapeAttr(formatCardNumber(card)||card.localId||"")}"></label><label>Quantidade<input id="edit-qty" type="number" min="1" value="1"></label><label>Conservação<select id="edit-condition"><option>NM</option><option>LP</option><option>MP</option><option>HP</option><option>DM</option></select></label></div></div>
   ${formatCardDetailsHtml(cardDetails)}
   <section class="myp-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Consultando preços disponíveis…</div><button type="button" class="secondary-btn myp-search-btn" id="myp-search">Buscar cotação por nome e número</button><div id="myp-price-results"></div><label class="myp-manual">Ou informe o preço manualmente (R$)<input id="edit-manual-price" inputmode="decimal" placeholder="ex.: 12,50"></label><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
   <div class="dialog-actions"><button class="secondary-btn" id="cancel-add">Cancelar</button><button class="primary-btn" id="confirm-add">Adicionar à coleção</button></div>`;
@@ -1142,7 +1206,7 @@ function openAddDialog(card){
     const selectedLang=card.lang||"pt-br";
     const existing=collection.find(c=>c.id===id&&(c.lang||"pt-br")===selectedLang&&c.condition===$("edit-condition").value);
     const manual=parseFloat(String($("edit-manual-price")?.value||"").replace(/\./g,"").replace(",","."));
-    const quoteData=(!selectedMypPrice&&Number.isFinite(manual)&&manual>=0)?{referencePrice:manual,referenceAvgPrice:null,priceUpdatedAt:Date.now(),priceSource:"Manual"}:selectedMypPrice?{referencePrice:selectedMypPrice.min_price??selectedMypPrice.avg_price??null,referenceAvgPrice:selectedMypPrice.avg_price??null,mypInternalCode:selectedMypPrice.internal_code??null,mypCardCode:selectedMypPrice.card_code??null,mypEditionCode:selectedMypPrice.edition_code??null,priceUpdatedAt:selectedMypPrice._ghUpdatedAtMs||Date.now(),priceSource:selectedMypPrice._gh?"MYP Cards (GitHub Actions)":selectedMypPrice._proxy?"MYP Cards (proxy Cloudflare)":"MYP Cards"}:{referencePrice:null};
+    const quoteData=(!selectedMypPrice&&Number.isFinite(manual)&&manual>=0)?{referencePrice:manual,referenceAvgPrice:null,priceUpdatedAt:Date.now(),priceSource:"Manual",manualCheckedAt:null,manualPriceBackup:null}:selectedMypPrice?{referencePrice:selectedMypPrice.min_price??selectedMypPrice.avg_price??null,referenceAvgPrice:selectedMypPrice.avg_price??null,mypInternalCode:selectedMypPrice.internal_code??null,mypCardCode:selectedMypPrice.card_code??null,mypEditionCode:selectedMypPrice.edition_code??null,priceUpdatedAt:selectedMypPrice._ghUpdatedAtMs||Date.now(),priceSource:selectedMypPrice._gh?"MYP Cards (GitHub Actions)":selectedMypPrice._proxy?"MYP Cards (proxy Cloudflare)":"MYP Cards"}:{referencePrice:null};
     // v16: o campo Número aceita "055 / 165" — guarda o total junto com a carta.
     const parsedAdd=parseCardNumber($("edit-number").value);
     const addTotal=parsedAdd.total??setTotalOf(card);
@@ -1651,8 +1715,8 @@ function initAutoSync(){
 // O service worker já tem skipWaiting/clients.claim, mas um PWA aberto por
 // dias pode continuar na versão antiga sem o usuário perceber — foi o que
 // aconteceu quando sumiram o selo e os botões de CSV (a v14 não tinha nem
-// um nem outro). Ao carregar e ao voltar para a aba, o app busca o sw.js
-// publicado (sem cache) e compara o CACHE_NAME com o da versão em execução.
+// um nem outro). Ao carregar e ao voltar para a aba, o app busca o version.js
+// publicado (sem cache) e compara a versão com a da versão em execução.
 // Se for diferente, mostra um banner no topo; se a busca falhar (offline),
 // não mostra nada e não quebra o app. A atualização em si é só recarregar:
 // o navegador baixa o sw.js novo, que instala com skipWaiting e assume.
@@ -1660,15 +1724,16 @@ let updateCheckRunning=false;
 let updateBannerVersion=null;
 let updateDismissedVersion=null;
 async function fetchPublishedCacheName(){
-  const r=await fetch("./sw.js",{cache:"no-store"});
+  // Lê version.js publicado (sem cache) e monta o nome do cache como o sw.js faz.
+  const r=await fetch("./version.js",{cache:"no-store"});
   if(!r.ok)throw new Error("HTTP "+r.status);
   const text=await r.text();
-  const m=text.match(/CACHE_NAME\s*=\s*"([^"]+)"/);
-  if(!m)throw new Error("CACHE_NAME não encontrado no sw.js publicado");
-  return m[1];
+  const m=text.match(/APP_VERSION\s*=\s*"([^"]+)"/);
+  if(!m)throw new Error("APP_VERSION não encontrada no version.js publicado");
+  return `pokecolecao-shell-${m[1]}`;
 }
 function cacheNameToVersion(cacheName){
-  const m=String(cacheName||"").match(/pokecolecao-shell-(v\d+)/);
+  const m=String(cacheName||"").match(/pokecolecao-shell-(v[\w.-]+)/);
   return m?m[1]:cacheName;
 }
 function showUpdateBanner(version){
@@ -1700,12 +1765,14 @@ async function checkForAppUpdate(manual){
   }finally{updateCheckRunning=false}
 }
 function renderAppVersion(){
-  // O chip do topo e o rodapé são HTML estático; o selo do Admin é
-  // preenchido aqui a partir da mesma constante, para não haver 3 fontes.
+  // Chip do topo, rodapé e selo do Admin: tudo preenchido aqui a partir de
+  // APP_VERSION (version.js), para não haver mais de uma fonte.
   const el=$("app-version");
   if(el)el.textContent=`PokéColeção ${APP_VERSION} — se este selo mostrar uma versão mais antiga, o aparelho ainda está com o PWA em cache antigo: feche o app e reabra.`;
   const chip=$("version-chip");
   if(chip)chip.textContent=APP_VERSION;
+  const foot=$("app-footer-version");
+  if(foot)foot.textContent=`PokéColeção ${APP_VERSION} · Reconhecimento local experimental`;
 }
 function initUpdateCheck(){
   renderAppVersion();
@@ -1981,7 +2048,8 @@ function initAdmin(){
 
 renderAll();
 updateMypCounter();
-loadGhPrices().then(()=>applyGhPricesToCollection()).catch(()=>{});
+refreshGhPricesIfStale(true);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshGhPricesIfStale(false)});
 $("export-collection")?.addEventListener("click",exportCollection);
 $("import-csv")?.addEventListener("click",()=>$("csv-import-file")?.click());
 $("csv-import-file")?.addEventListener("change",async e=>{const f=e.target.files?.[0];e.target.value="";if(f)await handleCsvFile(f)});

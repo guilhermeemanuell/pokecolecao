@@ -3,6 +3,10 @@
 // Node puro, sem dependências (fetch nativo do Node 20+).
 // O token (MYP_API_TOKEN) é opcional e NUNCA é gravado em arquivo nem no log.
 // Sem token: no máximo 10 requisições por minuto. Com token: até 60/min.
+// Cartas com preço digitado à mão (manualPrice no collection.json, ou
+// priceSource "Manual" no arquivo de sincronização) são consultadas primeiro,
+// todo dia; o app (reconcileManualPrices) troca o valor manual pela cotação
+// do catálogo assim que ela aparecer em prices.json.
 // Em caso de 403/429/erro de rede, o preço anterior (se houver) é mantido
 // e o robô continua com as próximas cartas. Preço nunca é inventado.
 
@@ -13,6 +17,10 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COLLECTION_PATH = path.join(__dirname, "collection.json");
 const PRICES_PATH = path.join(__dirname, "prices.json");
+// Opcional: arquivo de sincronização do app, se estiver neste repositório.
+// Assim as cartas novas (e seus preços manuais) entram no robô sem exportar
+// o collection.json à mão. Se o arquivo não existir, é ignorado.
+const SYNC_PATH = path.join(__dirname, process.env.SYNC_FILE || "pokecolecao-sync.json");
 const MYP_API = "https://mypcards.com/api/v1";
 const TOKEN = (process.env.MYP_API_TOKEN || "").trim();
 const HAS_TOKEN = TOKEN.length > 0;
@@ -76,6 +84,7 @@ function extractMypProducts(data) {
   return Array.isArray(list) ? list : [];
 }
 function toPrice(v) {
+  if (v == null || v === "") return null; // Number(null) === 0: sem estoque não é preço zero
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
@@ -84,7 +93,7 @@ async function fetchMypByName(name) {
   const headers = {
     Accept: "application/json",
     "Accept-Language": "pt-BR",
-    "User-Agent": "Pokecolecao/10 (GitHub Actions price updater)",
+    "User-Agent": "Pokecolecao/21 (GitHub Actions price updater)",
   };
   if (HAS_TOKEN) headers["X-Api-Token"] = TOKEN;
   const response = await fetch(`${MYP_API}/pokemon/carta/${encodeURIComponent(name)}`, { headers });
@@ -134,17 +143,44 @@ async function main() {
     process.exit(1);
   }
 
-  // Deduplica por nome + número normalizado.
-  const seen = new Set();
+  // Junta o arquivo de sincronização do app (opcional) ao collection.json.
+  try {
+    const sync = JSON.parse(await readFile(SYNC_PATH, "utf8"));
+    const extra = Array.isArray(sync?.collection) ? sync.collection : [];
+    for (const c of extra) {
+      const n = Number(c.referencePrice);
+      collection.push({
+        id: c.id, name: c.name, localId: c.localId, setName: c.setName, setTotal: c.setTotal, lang: c.lang,
+        manualPrice: c.priceSource === "Manual" && c.referencePrice != null && c.referencePrice !== "" && Number.isFinite(n) ? n : null,
+      });
+    }
+    log(`${path.basename(SYNC_PATH)}: ${extra.length} item(ns) somados à lista.`);
+  } catch {
+    log(`Sem ${path.basename(SYNC_PATH)} neste repositório — usando só o collection.json.`);
+  }
+
+  // Deduplica por nome + número normalizado. Se algum duplicado tem preço
+  // manual, o preço manual é preservado na carta única.
+  const seen = new Map();
   const unique = [];
   for (const c of collection) {
     const key = `${normalize(c.name || "")}|${stripZeros(c.localId || "")}`;
     if (!key || key === "|") continue;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    unique.push(c);
+    const manual = Number.isFinite(Number(c.manualPrice)) && c.manualPrice != null ? Number(c.manualPrice) : null;
+    if (seen.has(key)) {
+      const first = seen.get(key);
+      if (first.manualPrice == null && manual != null) first.manualPrice = manual;
+      continue;
+    }
+    const entry = { ...c, manualPrice: manual };
+    seen.set(key, entry);
+    unique.push(entry);
   }
-  log(`collection.json: ${collection.length} item(ns), ${unique.length} carta(s) única(s) para cotar.`);
+  // Cartas com preço manual são conferidas primeiro (garante a checagem diária
+  // mesmo que o robô seja interrompido por limite de requisições).
+  unique.sort((a, b) => (b.manualPrice != null) - (a.manualPrice != null));
+  const manualCount = unique.filter((c) => c.manualPrice != null).length;
+  log(`${collection.length} item(ns), ${unique.length} carta(s) única(s) para cotar, ${manualCount} com preço manual a conferir.`);
 
   // Preços anteriores, para manter em caso de erro (403/429/rede).
   let prevByKey = new Map();
@@ -159,6 +195,7 @@ async function main() {
     log("Sem prices.json anterior — cartas com falha ficarão sem preço (null), sem inventar valores.");
   }
 
+  const checkedAt = new Date().toISOString();
   const prices = [];
   let withPrice = 0;
   let errors = 0;
@@ -190,6 +227,7 @@ async function main() {
           myp_card_code: best.raw.card_code ?? null,
           myp_edition_code: best.raw.edition_code ?? null,
           edition: best.edition,
+          checkedAt,
         });
         if (min != null || avg != null) withPrice++;
         log(`OK ${name} (nº ${localId || "—"}): menor=${min ?? "—"} média=${avg ?? "—"} [${best.edition}]`);
@@ -205,6 +243,7 @@ async function main() {
           myp_card_code: null,
           myp_edition_code: null,
           edition: null,
+          checkedAt,
         });
         log(`SEM PREÇO ${name} (nº ${localId || "—"}): MYP não retornou impressão compatível.`);
       }
@@ -226,6 +265,7 @@ async function main() {
           myp_card_code: null,
           myp_edition_code: null,
           edition: null,
+          checkedAt,
         });
         log(`ERRO ${name} (nº ${localId || "—"}): ${err.message}. Sem preço anterior; registrado sem preço.`);
       }
