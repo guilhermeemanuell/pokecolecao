@@ -1,0 +1,7 @@
+# PokéColeção v11 — Cloudflare Workers (opcional, só se preferir deploy por terminal)
+# Uso: npx wrangler login && npx wrangler deploy
+# Sem este arquivo também dá: cole worker.js no painel da Cloudflare.
+# NÃO coloque token aqui. Sem token, o limite é 10 req/min (grátis).
+name = "pokecolecao-precos"
+main = "worker.js"
+compatibility_date = "2026-12-07"

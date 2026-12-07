@@ -83,6 +83,12 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 .api-limit-track span{display:block;width:0;height:100%;background:linear-gradient(90deg,#f4c542,#ee9c43);border-radius:99px;transition:width .2s}
 .api-limit-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#6b7280}
 .api-limit-foot a{color:var(--yellow-dark);text-decoration:none;white-space:nowrap}
+.proxy-panel{background:#f7f8fa;border:1px solid #e3e6ea;border-radius:13px;padding:13px 15px;margin:0 0 14px}
+.proxy-label{display:grid;gap:3px;font-size:12px;color:#111827}
+.proxy-label span{font-size:11px;color:#6b7280;line-height:1.5;font-weight:400}
+.proxy-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.proxy-input{flex:1;min-width:220px}
+.proxy-status{margin:8px 0 0}
 .api-limit-panel.limit-reached{border-color:#fca5a5}
 .api-limit-panel.limit-reached .api-timer strong{color:#dc2626}
 /* EXCEÇÃO ESCURA: palco da câmera — o vídeo precisa de fundo escuro. */
@@ -115,7 +121,8 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 .candidate-info span{font-size:10px;color:var(--muted);display:block;margin-top:4px}
 .candidate button{font-size:10px;padding:8px 10px}
 .collection-heading{align-items:flex-end}
-.collection-tools{display:flex;gap:8px}
+.collection-tools{display:flex;gap:8px;flex-wrap:wrap}
+.export-hint{margin:0 0 14px}
 .search-input,.select-input{background:#ffffff;border:1px solid #d1d5db;color:#111827;border-radius:10px;padding:10px 12px;font-size:12px;outline:none}
 .search-input{width:min(250px,30vw)}
 .select-input{min-width:135px}

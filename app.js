@@ -21,6 +21,105 @@ const MYP_USAGE_KEY = "pokecolecao.mypcards.requests.v1";
 const MYP_API = "https://mypcards.com/api/v1";
 let mypTicker = null;
 
+// --- Preço ao vivo via proxy Cloudflare Workers (v11, sem token) ---
+// O usuário cola a URL do Worker em Scanner (campo "Proxy Cloudflare") e
+// ela fica salva só no navegador dele (localStorage). Sem URL configurada,
+// o comportamento continua o da v10: GitHub Actions primeiro, depois a
+// tentativa direta no MYP (que pode falhar por CORS/403). Com o proxy, a
+// tentativa ao vivo passa pelo Worker — servidor para servidor, sem CORS.
+// O GitHub Actions continua como reserva e não muda.
+const PROXY_URL_KEY = "pokecolecao.proxy.url.v1";
+let proxyUrl = (localStorage.getItem(PROXY_URL_KEY) || "").trim();
+let lastMypViaProxy = false;
+function getProxyUrl(){ return proxyUrl; }
+function setProxyUrl(url){
+  proxyUrl = String(url || "").trim().replace(/\/+$/, "");
+  if(proxyUrl) localStorage.setItem(PROXY_URL_KEY, proxyUrl);
+  else localStorage.removeItem(PROXY_URL_KEY);
+  return proxyUrl;
+}
+function proxyPriceUrl(name){
+  if(!proxyUrl) return null;
+  return `${proxyUrl}/?nome=${encodeURIComponent(name)}`;
+}
+
+// --- Preços via GitHub Actions (v10) ---
+// O robô (update-prices.mjs, no GitHub Actions) grava prices.json na raiz do
+// repositório. O PWA lê esse arquivo na mesma origem, sem CORS, e usa-o como
+// cotação principal. Sem prices.json (ou sem preço nele), o comportamento da
+// v9 continua: tentativa ao vivo no MYP + preço manual.
+let ghPricesCache = null, ghPricesLoaded = false, ghPricesPromise = null;
+async function loadGhPrices(){
+  if(ghPricesLoaded)return ghPricesCache;
+  if(ghPricesPromise)return ghPricesPromise;
+  ghPricesPromise=(async()=>{
+    try{
+      const r=await fetch("./prices.json",{cache:"no-store"});
+      if(!r.ok)throw new Error("prices.json indisponível");
+      const data=await r.json();
+      const list=Array.isArray(data?.prices)?data.prices:[];
+      const byId=new Map(),byName=new Map();
+      list.forEach(p=>{
+        if(p.id)byId.set(String(p.id),p);
+        const k=normalize(p.name||"")+"|"+stripZeros(p.localId||"");
+        if(k!=="|"&&!byName.has(k))byName.set(k,p);
+      });
+      ghPricesCache={updatedAt:data.updatedAt||null,updatedAtMs:data.updatedAt?Date.parse(data.updatedAt):null,byId,byName};
+    }catch{ghPricesCache=null}
+    ghPricesLoaded=true;
+    return ghPricesCache;
+  })();
+  return ghPricesPromise;
+}
+function findGhPrice(cache,card){
+  if(!cache||!card)return null;
+  const entry=(card.id?cache.byId.get(String(card.id)):null)||cache.byName.get(normalize(card.name||"")+"|"+stripZeros(card.localId||""))||null;
+  if(!entry)return null;
+  return {entry,updatedAt:cache.updatedAt,updatedAtMs:cache.updatedAtMs};
+}
+function formatGhUpdated(iso){
+  if(!iso)return "";
+  const d=new Date(iso);if(Number.isNaN(d.getTime()))return "";
+  return d.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+}
+// Ao iniciar, preenche a cotação das cartas salvas que ainda não têm preço,
+// usando o levantamento do GitHub Actions. Preço manual ou já registrado
+// nunca é sobrescrito.
+async function applyGhPricesToCollection(){
+  const cache=await loadGhPrices();if(!cache)return false;
+  let changed=false;
+  collection.forEach(c=>{
+    const hasPrice=c.referencePrice!==null&&c.referencePrice!==undefined&&c.referencePrice!==""&&Number.isFinite(Number(c.referencePrice));
+    if(hasPrice)return;
+    const found=findGhPrice(cache,c);
+    if(found&&found.entry&&(found.entry.min_price!=null||found.entry.avg_price!=null)){
+      c.referencePrice=found.entry.min_price??found.entry.avg_price??null;
+      c.referenceAvgPrice=found.entry.avg_price??null;
+      c.mypInternalCode=found.entry.myp_internal_code??null;
+      c.mypCardCode=found.entry.myp_card_code??null;
+      c.mypEditionCode=found.entry.myp_edition_code??null;
+      c.priceUpdatedAt=found.updatedAtMs||Date.now();
+      c.priceSource="MYP Cards (GitHub Actions)";
+      changed=true;
+    }
+  });
+  if(changed)saveCollection();
+  return changed;
+}
+function exportCollection(){
+  if(!collection.length){showToast("Nenhuma carta na coleção para exportar.");return}
+  const seen=new Set();
+  const data=collection.filter(c=>{
+    const k=`${c.id||""}|${normalize(c.name||"")}|${stripZeros(c.localId||"")}`;
+    if(seen.has(k))return false;seen.add(k);return true;
+  }).map(c=>({id:c.id||"",name:c.name||"",localId:c.localId||"",setName:c.setName||"",lang:c.lang||"pt-br"}));
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");a.href=url;a.download="collection.json";document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  showToast(`collection.json exportado com ${data.length} ${data.length===1?"carta":"cartas"}.`);
+}
+
 const $ = (id) => document.getElementById(id);
 const money = (value) => value == null || value === "" ? "—" : Number(value).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 function loadCollection(){try{return JSON.parse(localStorage.getItem(DB_KEY)||"[]")}catch{return []}}
@@ -75,7 +174,7 @@ function tile(c,editable){
   const img=c.image?`<img src="${escapeAttr(c.image)}" alt="${escapeAttr(c.name)}" loading="lazy">`:`<span class="tile-no-image">▧</span>`;
   const hasPrice=c.referencePrice!==null&&c.referencePrice!==undefined&&c.referencePrice!==""&&Number.isFinite(Number(c.referencePrice));
   const price=hasPrice?money(c.referencePrice):"Sem cotação";
-  const source=hasPrice&&c.priceSource==="MYP Cards"?`<a class="tile-source" href="https://mypcards.com" target="_blank" rel="noopener">Fonte: MYP Cards ↗</a>`:"";
+  const source=hasPrice&&c.priceSource&&c.priceSource.startsWith("MYP Cards")?`<a class="tile-source" href="https://mypcards.com" target="_blank" rel="noopener">Fonte: MYP Cards${c.priceSource.includes("GitHub Actions")?" (via GitHub Actions)":c.priceSource.includes("proxy")?" (ao vivo, via proxy)":""} ↗</a>`:"";
   const d=c.details||null;
   const firstAttack=d&&Array.isArray(d.attacks)&&d.attacks.length?d.attacks[0]:null;
   const detailsLine=d?`<div class="tile-details"><span class="tile-hp">${d.hp!=null?`HP ${escapeHtml(d.hp)}`:"Sem HP"}</span>${firstAttack?`<span class="tile-attack" title="${escapeAttr(firstAttack.name)}">${escapeHtml(firstAttack.name)}${firstAttack.damage!=null&&firstAttack.damage!==""?` · ${escapeHtml(firstAttack.damage)}`:""}</span>`:`<span class="tile-attack">Sem ataque registrado</span>`}</div>`:"";
@@ -523,13 +622,13 @@ function openAddDialog(card){
     const selectedLang=card.lang||"pt-br";
     const existing=collection.find(c=>c.id===id&&(c.lang||"pt-br")===selectedLang&&c.condition===$("edit-condition").value);
     const manual=parseFloat(String($("edit-manual-price")?.value||"").replace(/\./g,"").replace(",","."));
-    const quoteData=(!selectedMypPrice&&Number.isFinite(manual)&&manual>=0)?{referencePrice:manual,referenceAvgPrice:null,priceUpdatedAt:Date.now(),priceSource:"Manual"}:selectedMypPrice?{referencePrice:selectedMypPrice.min_price??selectedMypPrice.avg_price??null,referenceAvgPrice:selectedMypPrice.avg_price??null,mypInternalCode:selectedMypPrice.internal_code??null,mypCardCode:selectedMypPrice.card_code??null,mypEditionCode:selectedMypPrice.edition_code??null,priceUpdatedAt:Date.now(),priceSource:"MYP Cards"}:{referencePrice:null};
+    const quoteData=(!selectedMypPrice&&Number.isFinite(manual)&&manual>=0)?{referencePrice:manual,referenceAvgPrice:null,priceUpdatedAt:Date.now(),priceSource:"Manual"}:selectedMypPrice?{referencePrice:selectedMypPrice.min_price??selectedMypPrice.avg_price??null,referenceAvgPrice:selectedMypPrice.avg_price??null,mypInternalCode:selectedMypPrice.internal_code??null,mypCardCode:selectedMypPrice.card_code??null,mypEditionCode:selectedMypPrice.edition_code??null,priceUpdatedAt:selectedMypPrice._ghUpdatedAtMs||Date.now(),priceSource:selectedMypPrice._gh?"MYP Cards (GitHub Actions)":selectedMypPrice._proxy?"MYP Cards (proxy Cloudflare)":"MYP Cards"}:{referencePrice:null};
     if(existing){existing.quantity+=Math.max(1,Number($("edit-qty").value)||1);if(!existing.details&&cardDetails)existing.details=cardDetails;Object.assign(existing,quoteData)}
     else collection.push({id,lang:selectedLang,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:$("edit-number").value.trim(),image:card.image?card.image+"/high.webp":"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,addedAt:Date.now(),details:cardDetails,...quoteData});
     saveCollection();$("card-dialog").close();showToast(quoteData.referencePrice!=null?"Carta adicionada com cotação.":"Carta adicionada sem cotação.");navigate("collection");
   };
   $("myp-search").onclick=()=>lookupMypPrice(card);
-  lookupMypPrice(card);
+  lookupGhPriceFirst(card);
 }
 const stripZeros=v=>String(v??"").trim().replace(/^0+(?=\d)/,"");
 const escRe=v=>String(v).replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
@@ -561,14 +660,43 @@ function extractMypProducts(data){
   return Array.isArray(list)?list:[];
 }
 async function fetchMypByName(name){
-  const response=await requestMyp(`${MYP_API}/pokemon/carta/${encodeURIComponent(name)}`);
+  // v11: com proxy configurado, a consulta vai pelo Worker (sem CORS).
+  // Sem proxy, mantém a chamada direta da v10 (pode falhar por CORS/403).
+  const viaProxy=proxyPriceUrl(name);
+  lastMypViaProxy=!!viaProxy;
+  const response=await requestMyp(viaProxy||`${MYP_API}/pokemon/carta/${encodeURIComponent(name)}`);
   if(!response.ok){
     if(response.status===429)throw new Error("Limite de consultas MYP Cards atingido. Aguarde um minuto.");
     if(response.status===404)return [];
-    if(response.status===403)throw new Error("MYP Cards bloqueou a consulta a partir do navegador (HTTP 403, possivelmente Cloudflare).");
+    if(response.status===403)throw new Error(viaProxy?"O MYP Cards bloqueou a consulta até pelo proxy (HTTP 403, Cloudflare). O GitHub Actions / preço manual continuam disponíveis.":"MYP Cards bloqueou a consulta a partir do navegador (HTTP 403, possivelmente Cloudflare).");
     throw new Error(`MYP Cards respondeu com erro HTTP ${response.status}.`);
   }
-  return extractMypProducts(await response.json()).map(mypNormalizeProduct);
+  const data=await response.json();
+  // O Worker devolve {error, status} com 403/502 — mas, por segurança,
+  // trata aqui também caso venha um erro embutido com status 200.
+  if(data&&typeof data==="object"&&!Array.isArray(data)&&data.error){
+    if(data.status===403)throw new Error("O MYP Cards bloqueou a consulta até pelo proxy (HTTP 403, Cloudflare). O GitHub Actions / preço manual continuam disponíveis.");
+    throw new Error(data.error);
+  }
+  return extractMypProducts(data).map(mypNormalizeProduct);
+}
+// v10: ao abrir a confirmação, tenta primeiro o levantamento do GitHub
+// Actions (prices.json, mesma origem, sem CORS). Se houver preço lá, ele vira
+// a cotação principal; senão, cai no comportamento da v9 (consulta ao vivo).
+async function lookupGhPriceFirst(card){
+  const status=$("myp-quote-status"),results=$("myp-price-results");
+  let found=null;
+  try{const cache=await loadGhPrices();found=cache?findGhPrice(cache,card):null}catch{found=null}
+  if(found&&found.entry&&(found.entry.min_price!=null||found.entry.avg_price!=null)){
+    const e=found.entry;
+    selectedMypPrice={min_price:e.min_price??null,avg_price:e.avg_price??null,internal_code:e.myp_internal_code??null,card_code:e.myp_card_code??null,edition_code:e.myp_edition_code??null,_gh:true,_ghUpdatedAtMs:found.updatedAtMs||null};
+    const when=formatGhUpdated(found.updatedAt);
+    if(status)status.textContent=`Cotação do levantamento GitHub Actions${when?` · atualizado em ${when}`:""} — MYP Cards via GitHub Actions. A impressão encontrada está selecionada abaixo; toque em “Buscar cotação” para tentar uma consulta ao vivo.`;
+    if(results)results.innerHTML=`<button type="button" class="myp-price-choice selected" data-myp-choice="0"><span class="myp-price-choice-main"><strong>${escapeHtml(e.name||card.name||"")}</strong><small>${escapeHtml(e.edition||"Edição não informada")} · ${escapeHtml(e.myp_card_code||"")}</small></span><span class="myp-price-values">${e.min_price!=null?`<b>${money(e.min_price)}</b><small>menor</small>`:"<b>—</b><small>sem estoque</small>"}${e.avg_price!=null?`<b>${money(e.avg_price)}</b><small>média</small>`:""}</span></button>`;
+    return true;
+  }
+  lookupMypPrice(card);
+  return false;
 }
 // Busca a cotação usando o NOME e o NÚMERO digitados/selecionados na confirmação.
 async function lookupMypPrice(card){
@@ -601,7 +729,7 @@ async function lookupMypPrice(card){
     results.innerHTML=choices.map((p,i)=>`<button type="button" class="myp-price-choice" data-myp-choice="${i}"><span class="myp-price-choice-main"><strong>${escapeHtml(p.title||name)}</strong><small>${escapeHtml(p.edition)} · ${escapeHtml(p.code)}</small></span><span class="myp-price-values">${p.min!=null?`<b>${money(p.min)}</b><small>menor</small>`:"<b>—</b><small>sem estoque</small>"}${p.avg!=null?`<b>${money(p.avg)}</b><small>média</small>`:""}</span></button>`).join("");
     results.querySelectorAll("[data-myp-choice]").forEach(b=>b.addEventListener("click",()=>{
       const p=choices[Number(b.dataset.mypChoice)];
-      selectedMypPrice={...p.raw,min_price:p.min,avg_price:p.avg};
+      selectedMypPrice={...p.raw,min_price:p.min,avg_price:p.avg,_proxy:lastMypViaProxy};
       results.querySelectorAll("[data-myp-choice]").forEach(x=>x.classList.toggle("selected",x===b));
       status.textContent=p.min!=null?`Cotação selecionada: menor preço ${money(p.min)}.`:p.avg!=null?`Cotação selecionada: preço médio ${money(p.avg)}.`:"Impressão selecionada, mas sem anúncios à venda no momento.";
     }));
@@ -610,8 +738,8 @@ async function lookupMypPrice(card){
     // Distingue as três falhas: limite, sem resultado (tratado acima) e bloqueio de rede/CORS/Cloudflare.
     const msg=err?.message||"";
     if(/Limite/i.test(msg))status.textContent="Limite gratuito do MYP Cards atingido (10 consultas a cada 60 segundos). Aguarde a próxima liberação ou informe o preço manualmente abaixo.";
-    else if(/403|Cloudflare/i.test(msg))status.textContent="O MYP Cards bloqueou a consulta a partir do navegador (HTTP 403, possivelmente Cloudflare). Tente novamente mais tarde, ou salve a carta com preço manual ou sem cotação — nenhum preço foi gravado.";
-    else if(err instanceof TypeError)status.textContent="Não foi possível acessar o MYP Cards a partir do navegador (rede ou bloqueio CORS). A carta pode ser salva com preço manual ou sem cotação — nenhum preço foi gravado.";
+    else if(/403|Cloudflare/i.test(msg))status.textContent=msg+" Tente novamente mais tarde, ou salve a carta com preço manual ou sem cotação — nenhum preço foi gravado.";
+    else if(err instanceof TypeError)status.textContent=getProxyUrl()?"Não foi possível acessar o proxy Cloudflare (rede ou URL do Worker incorreta). Confira a URL em Scanner e tente de novo — ou salve a carta com preço manual ou sem cotação.":"Não foi possível acessar o MYP Cards a partir do navegador (rede ou bloqueio CORS). A carta pode ser salva com preço manual ou sem cotação — nenhum preço foi gravado.";
     else status.textContent=msg||"Não foi possível consultar o MYP Cards.";
   }finally{if(btn)btn.disabled=false}
 }
@@ -619,5 +747,27 @@ function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;",
 function escapeAttr(s){return escapeHtml(s)}
 renderAll();
 updateMypCounter();
+loadGhPrices().then(()=>applyGhPricesToCollection()).catch(()=>{});
+$("export-collection")?.addEventListener("click",exportCollection);
+// v11: campo do proxy Cloudflare (Scanner). A URL fica só neste navegador.
+(function initProxySettings(){
+  const input=$("proxy-url"),saveBtn=$("proxy-save"),clearBtn=$("proxy-clear"),statusEl=$("proxy-status");
+  if(!input||!saveBtn)return;
+  input.value=getProxyUrl();
+  const showStatus=()=>{
+    if(!statusEl)return;
+    statusEl.textContent=getProxyUrl()
+      ?`Proxy ativo: ${getProxyUrl()} — a cotação ao vivo passa pelo Worker (sem token, 10 consultas/min, cache de 5 min por carta).`
+      :"Proxy não configurado — a cotação ao vivo tenta o MYP direto e pode falhar por CORS/403. O GitHub Actions continua como reserva.";
+  };
+  showStatus();
+  saveBtn.addEventListener("click",()=>{
+    const v=input.value.trim();
+    if(v&&!/^https:\/\//i.test(v)){showToast("A URL do proxy precisa começar com https://");return}
+    setProxyUrl(v);showStatus();
+    showToast(v?"Proxy Cloudflare salvo. Teste com “Buscar cotação”.":"Proxy removido.");
+  });
+  clearBtn?.addEventListener("click",()=>{input.value="";setProxyUrl("");showStatus();showToast("Proxy removido.");});
+})();
 mypTicker=setInterval(updateMypCounter,500);
 if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}

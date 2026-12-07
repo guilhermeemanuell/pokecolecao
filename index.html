@@ -81,6 +81,11 @@
               <div class="api-limit-track" id="myp-progress" aria-label="Consultas utilizadas"><span id="myp-progress-fill"></span></div>
               <div class="api-limit-foot"><span id="myp-limit-status">Até 10 consultas a cada 60 segundos</span><a href="https://mypcards.com" target="_blank" rel="noopener">Preços via MYP Cards ↗</a></div>
             </div>
+            <div class="proxy-panel" aria-live="polite">
+              <label class="proxy-label" for="proxy-url"><strong>Proxy Cloudflare (preço ao vivo)</strong><span>Sem token, plano gratuito. Cole a URL do Worker (worker.js) para a cotação ao vivo passar por ele, sem CORS.</span></label>
+              <div class="proxy-row"><input id="proxy-url" class="search-input proxy-input" type="url" inputmode="url" placeholder="https://pokecolecao-precos.seu-nome.workers.dev" autocomplete="off"><button class="secondary-btn" id="proxy-save" type="button">Salvar</button><button class="text-btn" id="proxy-clear" type="button">Remover</button></div>
+              <p class="hint proxy-status" id="proxy-status">Proxy não configurado — a cotação ao vivo tenta o MYP direto e pode falhar por CORS/403. O GitHub Actions continua como reserva.</p>
+            </div>
             <div class="camera-stage" id="camera-stage">
               <video id="camera-video" autoplay playsinline muted></video>
               <canvas id="capture-canvas" hidden></canvas>
@@ -113,8 +118,9 @@
       <section class="page" id="page-collection">
         <div class="section-heading collection-heading">
           <div><h3>Todas as cartas</h3><p id="collection-subtitle">0 cartas na sua coleção</p></div>
-          <div class="collection-tools"><input id="collection-search" class="search-input" placeholder="Buscar na coleção..." type="search"><select id="sort-collection" class="select-input"><option value="recent">Mais recentes</option><option value="name">Nome A–Z</option></select></div>
+          <div class="collection-tools"><input id="collection-search" class="search-input" placeholder="Buscar na coleção..." type="search"><select id="sort-collection" class="select-input"><option value="recent">Mais recentes</option><option value="name">Nome A–Z</option></select><button class="secondary-btn" id="export-collection" type="button">Exportar coleção (collection.json)</button></div>
         </div>
+        <p class="hint export-hint">Para atualizar os preços pelo GitHub Actions: toque em “Exportar coleção (collection.json)”, coloque esse arquivo na raiz do repositório (substituindo o collection.json de exemplo) e rode o robô na aba Actions. O preço passa a vir do levantamento diário, não de uma consulta ao vivo — por isso ele tem uma data de atualização.</p>
         <div class="card-grid" id="collection-grid">
           <div class="empty-state"><div class="empty-icon">▧</div><strong>Nenhuma carta por enquanto</strong><span>Use o scanner para começar seu inventário.</span></div>
         </div>
