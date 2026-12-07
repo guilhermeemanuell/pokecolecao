@@ -32,7 +32,7 @@
  body.camera-fullscreen .camera-actions>*{min-height:42px;font-size:11px;padding:9px 6px}
  body.camera-fullscreen .camera-actions .upload-btn{display:none}
  body.camera-fullscreen .hint{display:none}
- body.camera-fullscreen .recognition-panel{position:fixed;z-index:1002;left:10px;right:10px;bottom:max(68px,calc(env(safe-area-inset-bottom) + 58px));max-height:25dvh;overflow:auto;margin:0;padding:10px 12px;border:1px solid #58606b;border-radius:13px;background:#151a21ed;backdrop-filter:blur(12px);box-shadow:0 8px 35px #0009}
+ body.camera-fullscreen .recognition-panel{position:fixed;z-index:1002;left:10px;right:10px;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 104px);max-height:34dvh;overflow:auto;margin:0;padding:10px 12px;border:1px solid #58606b;border-radius:13px;background:#151a21ed;backdrop-filter:blur(12px);box-shadow:0 8px 35px #0009}
  body.camera-fullscreen .recognition-panel>.section-heading{display:none}
  body.camera-fullscreen .recognition-status{padding:7px;margin:0 0 6px;font-size:10px}
  body.camera-fullscreen .recognition-empty{min-height:35px;padding:5px}
@@ -47,3 +47,6 @@
 }
 
 .tile-source{display:inline-block;margin-top:7px;color:#d7b94e;font-size:9px;text-decoration:none}.stat-foot a{color:#e7c65f;text-decoration:none}.card-dialog{max-height:90dvh;overflow-y:auto}
+
+.candidate-noimg{width:62px;height:86px;display:grid;place-items:center;background:#11151b;border-radius:7px;color:#687384;font-size:24px}
+@media(max-width:680px){body.camera-fullscreen .candidate-noimg{width:35px;height:49px}}
