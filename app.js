@@ -590,7 +590,6 @@ function navigate(page){
   if(page==="admin") refreshAdminFields();
 }
 document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
-$("quick-scan").addEventListener("click",()=>navigate("scanner"));
 
 function renderAll(){renderStats();renderRecent();renderCollection();renderValue()}
 function renderStats(){
@@ -974,10 +973,20 @@ function renderRecent(){
 function renderCollection(){
   const q=($("collection-search")?.value||"").toLocaleLowerCase("pt-BR");
   let items=collection.filter(c=>`${c.name} ${c.setName||""} ${c.localId||""}`.toLocaleLowerCase("pt-BR").includes(q));
-  if($("sort-collection")?.value==="name")items.sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
-  else items.sort((a,b)=>b.addedAt-a.addedAt);
+  // v24: o seletor da Coleção agora é um FILTRO, não uma ordenação. "Padrão"
+  // (sempre a primeira opção) mostra todas as cartas na organização atual
+  // (hierarquia da v23, sem ordenar por data ou por nome). Depois vêm os
+  // filtros do tipo Energia. A ordenação em si continua em
+  // renderGroupedCollection (hierarchyKey).
+  const mode=$("collection-filter")?.value||"default";
+  if(mode!=="default"){
+    const isEnergy=(c,sub)=>{const k=classifyCard(c);return !!k&&k.kind==="energy"&&(sub?k.sub===sub:true)};
+    if(mode==="energy")items=items.filter(c=>isEnergy(c));
+    else if(mode==="energy-basic")items=items.filter(c=>isEnergy(c,"basic"));
+    else if(mode==="energy-special")items=items.filter(c=>isEnergy(c,"special"));
+  }
   $("collection-grid").className="";
-  $("collection-grid").innerHTML=items.length?renderGroupedCollection(items):`<div class="empty-state"><div class="empty-icon">▧</div><strong>${collection.length?"Nenhum resultado":"Nenhuma carta por enquanto"}</strong><span>${collection.length?"Tente outro termo de busca.":"Use o leitor para começar seu inventário."}</span></div>`;
+  $("collection-grid").innerHTML=items.length?renderGroupedCollection(items):`<div class="empty-state"><div class="empty-icon">▧</div><strong>${collection.length?"Nenhum resultado":"Nenhuma carta por enquanto"}</strong><span>${collection.length?"Ajuste a busca ou o filtro.":"Use o leitor para começar seu inventário."}</span></div>`;
   if(collection.some(needsBackfill))backfillDetails();
 }
 function setQuantity(key,value){
@@ -1017,7 +1026,7 @@ $("collection-grid").addEventListener("change",e=>{
   const inp=e.target.closest(".qty-editor input");if(inp)setQuantity(inp.closest(".qty-editor").dataset.key,inp.value);
 });
 $("collection-search").addEventListener("input",renderCollection);
-$("sort-collection").addEventListener("change",renderCollection);
+$("collection-filter").addEventListener("change",renderCollection);
 
 async function startCamera(){
   try{

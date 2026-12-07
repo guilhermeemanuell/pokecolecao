@@ -34,7 +34,6 @@
           <div class="eyebrow">POKÉMON TRADING CARD GAME</div>
           <div class="title-row"><h1 id="page-title">Visão geral</h1><span class="version-chip" id="version-chip" title="Versão do aplicativo instalada neste aparelho"></span></div>
         </div>
-        <button class="primary-btn" id="quick-scan">＋ Ler carta</button>
       </header>
 
       <div class="update-banner hidden" id="update-banner" role="status">
@@ -124,21 +123,13 @@
       <section class="page" id="page-collection">
         <div class="section-heading collection-heading">
           <div><h3>Todas as cartas</h3><p id="collection-subtitle">0 cartas na sua coleção</p></div>
-          <div class="collection-tools"><input id="collection-search" class="search-input" placeholder="Buscar na coleção..." type="search"><select id="sort-collection" class="select-input"><option value="recent">Mais recentes</option><option value="name">Nome A–Z</option></select></div>
+          <div class="collection-tools"><input id="collection-search" class="search-input" placeholder="Buscar na coleção..." type="search"><select id="collection-filter" class="select-input" aria-label="Filtrar coleção"><option value="default" selected>Padrão</option><option value="energy">Energia</option><option value="energy-basic">Energia — Básicas</option><option value="energy-special">Energia — Especiais</option></select></div>
         </div>
-        <div class="collection-actions" role="group" aria-label="Ações da coleção">
-          <button class="secondary-btn" id="import-csv" type="button">Importar CSV</button>
-          <a class="secondary-btn csv-model-link" href="modelo-importacao.csv" download="modelo-importacao.csv">Baixar modelo CSV</a>
-          <button class="secondary-btn" id="export-collection" type="button">Exportar coleção (collection.json)</button>
-          <input type="file" id="csv-import-file" accept=".csv,text/csv,text/plain" hidden>
-        </div>
-        <p class="hint export-hint">Para atualizar os preços pelo GitHub Actions: toque em “Exportar coleção (collection.json)”, coloque esse arquivo na raiz do repositório (substituindo o collection.json de exemplo) e execute o robô na aba Actions. O preço passa a vir do levantamento diário, não de uma consulta ao vivo — por isso ele tem uma data de atualização.</p>
         <div class="sync-banner hidden" id="sync-banner-collection" role="status">
           <span class="sync-banner-text"></span>
           <span class="sync-banner-actions"><button class="primary-btn sync-banner-download" type="button">Baixar agora</button><button class="text-btn sync-banner-dismiss" type="button">Depois</button></span>
         </div>
         <div class="sync-status-line hidden" id="local-only-banner" role="status"><span id="sync-status-text">Sincronizando…</span></div>
-        <p class="hint" id="csv-status" aria-live="polite"></p>
         <p class="hint classify-status" id="classify-status" aria-live="polite"></p>
         <div id="collection-grid">
           <div class="empty-state"><div class="empty-icon">▧</div><strong>Nenhuma carta por enquanto</strong><span>Use o leitor para começar seu inventário.</span></div>
@@ -267,6 +258,19 @@
               <label class="secondary-btn" for="backup-import-file">Importar cópia de segurança<input type="file" id="backup-import-file" accept="application/json,.json" hidden></label>
             </div>
             <p class="hint" id="backup-status" aria-live="polite"></p>
+          </article>
+
+          <article class="admin-card">
+            <h4>Ajustes — importar e exportar a coleção</h4>
+            <p class="hint">Importe suas cartas de um arquivo CSV ou exporte a coleção para atualizar os preços pelo GitHub Actions.</p>
+            <div class="collection-actions" role="group" aria-label="Ações da coleção">
+              <button class="secondary-btn" id="import-csv" type="button">Importar CSV</button>
+              <a class="secondary-btn csv-model-link" href="modelo-importacao.csv" download="modelo-importacao.csv">Baixar modelo CSV</a>
+              <button class="secondary-btn" id="export-collection" type="button">Exportar coleção (collection.json)</button>
+              <input type="file" id="csv-import-file" accept=".csv,text/csv,text/plain" hidden>
+            </div>
+            <p class="hint" id="csv-status" aria-live="polite"></p>
+            <p class="hint export-hint">Para atualizar os preços pelo GitHub Actions: toque em “Exportar coleção (collection.json)”, coloque esse arquivo na raiz do repositório (substituindo o collection.json de exemplo) e execute o robô na aba Actions. O preço passa a vir do levantamento diário, não de uma consulta ao vivo — por isso ele tem uma data de atualização.</p>
           </article>
         </div>
         <div class="admin-actions">
