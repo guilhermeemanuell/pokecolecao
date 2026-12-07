@@ -123,7 +123,7 @@ function exportCollection(){
 const $ = (id) => document.getElementById(id);
 const money = (value) => value == null || value === "" ? "—" : Number(value).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 function loadCollection(){try{return JSON.parse(localStorage.getItem(DB_KEY)||"[]")}catch{return []}}
-function saveCollection(){localStorage.setItem(DB_KEY,JSON.stringify(collection));renderAll()}
+function saveCollection(){localStorage.setItem(DB_KEY,JSON.stringify(collection));if(!window.__pokesyncApplying){try{localStorage.setItem(LOCAL_DIRTY_KEY,String(Date.now()))}catch{}}renderAll()}
 function showToast(message){const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2600)}
 function readMypUsage(){try{return JSON.parse(localStorage.getItem(MYP_USAGE_KEY)||"[]").filter(t=>Number.isFinite(t)&&Date.now()-t<MYP_WINDOW_MS)}catch{return []}}
 function updateMypCounter(){
@@ -151,11 +151,12 @@ async function requestMyp(url,options={}){
 function navigate(page){
   document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===`page-${page}`));
   document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
-  const titles={home:"Visão geral",scanner:"Scanner",collection:"Minha coleção",value:"Valorização"};
+  const titles={home:"Visão geral",scanner:"Scanner",collection:"Minha coleção",value:"Valorização",admin:"Administração"};
   $("page-title").textContent=titles[page]||"PokéColeção";
   if(page!=="scanner") stopCamera();
   if(page==="collection") renderCollection();
   if(page==="value") renderValue();
+  if(page==="admin") refreshAdminFields();
 }
 document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
 $("quick-scan").addEventListener("click",()=>navigate("scanner"));
@@ -171,7 +172,7 @@ function renderStats(){
 }
 function itemKey(c){return `${c.id}|${c.lang||"pt-br"}|${c.condition||""}`}
 function tile(c,editable){
-  const img=c.image?`<img src="${escapeAttr(c.image)}" alt="${escapeAttr(c.name)}" loading="lazy">`:`<span class="tile-no-image">▧</span>`;
+  const img=c.image?`<img class="zoomable" data-zoom="${escapeAttr(c.image)}" src="${escapeAttr(c.image)}" alt="${escapeAttr(c.name)}" loading="lazy">`:`<span class="tile-no-image">▧</span>`;
   const hasPrice=c.referencePrice!==null&&c.referencePrice!==undefined&&c.referencePrice!==""&&Number.isFinite(Number(c.referencePrice));
   const price=hasPrice?money(c.referencePrice):"Sem cotação";
   const source=hasPrice&&c.priceSource&&c.priceSource.startsWith("MYP Cards")?`<a class="tile-source" href="https://mypcards.com" target="_blank" rel="noopener">Fonte: MYP Cards${c.priceSource.includes("GitHub Actions")?" (via GitHub Actions)":c.priceSource.includes("proxy")?" (ao vivo, via proxy)":""} ↗</a>`:"";
@@ -227,7 +228,7 @@ function openItemDetails(item){
   const hasPrice=item.referencePrice!==null&&item.referencePrice!==undefined&&item.referencePrice!==""&&Number.isFinite(Number(item.referencePrice));
   const image=item.image||"";
   $("dialog-content").innerHTML=`<form method="dialog" class="dialog-top"><span>${escapeHtml(item.name)}</span><button class="icon-btn" aria-label="Fechar">✕</button></form>
-  <div class="dialog-card">${image?`<img src="${escapeAttr(image)}" alt="">`:""}<div class="dialog-fields"><div class="detail-summary"><span><strong>Coleção</strong>${escapeHtml(item.setName||"—")}</span><span><strong>Número</strong>${escapeHtml(item.localId||"—")}</span><span><strong>Quantidade</strong>${Number(item.quantity)||1}x</span><span><strong>Conservação</strong>${escapeHtml(item.condition||"—")}</span><span><strong>Preço de referência</strong>${hasPrice?money(item.referencePrice):"Sem cotação"}${hasPrice&&item.priceSource?` (${escapeHtml(item.priceSource)})`:""}</span></div></div></div>
+  <div class="dialog-card">${image?`<img class="zoomable" data-zoom="${escapeAttr(image)}" src="${escapeAttr(image)}" alt="">`:""}<div class="dialog-fields"><div class="detail-summary"><span><strong>Coleção</strong>${escapeHtml(item.setName||"—")}</span><span><strong>Número</strong>${escapeHtml(item.localId||"—")}</span><span><strong>Quantidade</strong>${Number(item.quantity)||1}x</span><span><strong>Conservação</strong>${escapeHtml(item.condition||"—")}</span><span><strong>Preço de referência</strong>${hasPrice?money(item.referencePrice):"Sem cotação"}${hasPrice&&item.priceSource?` (${escapeHtml(item.priceSource)})`:""}</span></div></div></div>
   ${formatCardDetailsHtml(d)}
   <div class="dialog-actions"><button class="primary-btn" id="close-details" type="button">Fechar</button></div>`;
   $("card-dialog").showModal();
@@ -288,6 +289,10 @@ $("collection-grid").addEventListener("click",e=>{
     setQuantity(box.dataset.key,(Number(item.quantity)||1)+Number(b.dataset.qty));
     return;
   }
+  if(e.target.closest(".tile-image")){
+    const tileEl=e.target.closest(".card-tile");const item=tileEl?collection.find(c=>itemKey(c)===tileEl.dataset.key):null;
+    if(item&&item.image){openZoom(item.image,item.name);return}
+  }
   if(e.target.closest("a,button,input,select"))return;
   const tileEl=e.target.closest(".card-tile");if(!tileEl)return;
   const item=collection.find(c=>itemKey(c)===tileEl.dataset.key);if(item)openItemDetails(item);
@@ -299,6 +304,10 @@ $("collection-grid").addEventListener("keydown",e=>{
   const item=collection.find(c=>itemKey(c)===tileEl.dataset.key);if(item)openItemDetails(item);
 });
 $("recent-grid").addEventListener("click",e=>{
+  if(e.target.closest(".tile-image")){
+    const tileEl=e.target.closest(".card-tile");const item=tileEl?collection.find(c=>itemKey(c)===tileEl.dataset.key):null;
+    if(item&&item.image){openZoom(item.image,item.name);return}
+  }
   if(e.target.closest("a,button,input,select"))return;
   const tileEl=e.target.closest(".card-tile");if(!tileEl)return;
   const item=collection.find(c=>itemKey(c)===tileEl.dataset.key);if(item)openItemDetails(item);
@@ -601,9 +610,10 @@ async function renderCandidates(ocrText,options={}){
   details.forEach(c=>{if(c.displayName)c.name=c.displayName});
   // Se o usuário parou a câmera/abriu outra leitura enquanto os detalhes carregavam, não sobrescreve.
   $("candidate-list").innerHTML=details.map((c,i)=>{
-    const img=c.image?c.image+"/low.webp":"";
-    return `<div class="candidate">${img?`<img src="${escapeAttr(img)}" onerror="this.onerror=null;this.src='${escapeAttr(c.image+".png")}'" alt="">`:`<div class="candidate-noimg">▧</div>`}<div class="candidate-info"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.set?.name||"Coleção não informada")} · ${escapeHtml(c.localId||"")}</span><span>${escapeHtml(c.rarity||"Raridade não informada")}${c.numberMatch?" · Número compatível":""}</span></div><button class="secondary-btn" data-candidate="${i}">Selecionar</button></div>`}).join("");
+    const img=c.image?c.image+"/high.webp":"";
+    return `<div class="candidate">${img?`<img class="zoomable" data-zoom="${escapeAttr(img)}" src="${escapeAttr(img)}" onerror="this.onerror=null;this.src='${escapeAttr(c.image+".png")}'" alt="">`:`<div class="candidate-noimg">▧</div>`}<div class="candidate-info"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.set?.name||"Coleção não informada")} · ${escapeHtml(c.localId||"")}</span><span>${escapeHtml(c.rarity||"Raridade não informada")}${c.numberMatch?" · Número compatível":""}</span></div><button class="secondary-btn" data-candidate="${i}">Selecionar</button></div>`}).join("");
   $("candidate-list").querySelectorAll("[data-candidate]").forEach(btn=>btn.addEventListener("click",()=>openAddDialog(details[Number(btn.dataset.candidate)])));
+  $("candidate-list").querySelectorAll(".candidate img.zoomable").forEach(im=>im.addEventListener("click",()=>openZoom(im.dataset.zoom||im.src,im.alt||"")));
   return hasExact;
 }
 function openAddDialog(card){
@@ -611,7 +621,7 @@ function openAddDialog(card){
   selectedMypPrice=null;
   const image=(card.image||"")+"/high.webp";
   const cardDetails=extractCardDetails(card);
-  $("dialog-content").innerHTML=`<div class="dialog-card"><img src="${escapeAttr(image)}" onerror="this.onerror=null;this.src='${escapeAttr((card.image||"")+".png")}'" alt=""><div class="dialog-fields"><label>Nome<input id="edit-name" value="${escapeAttr(card.name||"")}"></label><label>Coleção<input id="edit-set" value="${escapeAttr(card.set?.name||"")}"></label><label>Número<input id="edit-number" value="${escapeAttr(card.localId||"")}"></label><label>Quantidade<input id="edit-qty" type="number" min="1" value="1"></label><label>Conservação<select id="edit-condition"><option>NM</option><option>LP</option><option>MP</option><option>HP</option><option>DM</option></select></label></div></div>
+  $("dialog-content").innerHTML=`<div class="dialog-card"><img class="zoomable" data-zoom="${escapeAttr(image)}" src="${escapeAttr(image)}" onerror="this.onerror=null;this.src='${escapeAttr((card.image||"")+".png")}'" alt=""><div class="dialog-fields"><label>Nome<input id="edit-name" value="${escapeAttr(card.name||"")}"></label><label>Coleção<input id="edit-set" value="${escapeAttr(card.set?.name||"")}"></label><label>Número<input id="edit-number" value="${escapeAttr(card.localId||"")}"></label><label>Quantidade<input id="edit-qty" type="number" min="1" value="1"></label><label>Conservação<select id="edit-condition"><option>NM</option><option>LP</option><option>MP</option><option>HP</option><option>DM</option></select></label></div></div>
   ${formatCardDetailsHtml(cardDetails)}
   <section class="myp-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Consultando preços disponíveis…</div><button type="button" class="secondary-btn myp-search-btn" id="myp-search">Buscar cotação por nome e número</button><div id="myp-price-results"></div><label class="myp-manual">Ou informe o preço manualmente (R$)<input id="edit-manual-price" inputmode="decimal" placeholder="ex.: 12,50"></label><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
   <div class="dialog-actions"><button class="secondary-btn" id="cancel-add">Cancelar</button><button class="primary-btn" id="confirm-add">Adicionar à coleção</button></div>`;
@@ -739,35 +749,337 @@ async function lookupMypPrice(card){
     const msg=err?.message||"";
     if(/Limite/i.test(msg))status.textContent="Limite gratuito do MYP Cards atingido (10 consultas a cada 60 segundos). Aguarde a próxima liberação ou informe o preço manualmente abaixo.";
     else if(/403|Cloudflare/i.test(msg))status.textContent=msg+" Tente novamente mais tarde, ou salve a carta com preço manual ou sem cotação — nenhum preço foi gravado.";
-    else if(err instanceof TypeError)status.textContent=getProxyUrl()?"Não foi possível acessar o proxy Cloudflare (rede ou URL do Worker incorreta). Confira a URL em Scanner e tente de novo — ou salve a carta com preço manual ou sem cotação.":"Não foi possível acessar o MYP Cards a partir do navegador (rede ou bloqueio CORS). A carta pode ser salva com preço manual ou sem cotação — nenhum preço foi gravado.";
+    else if(err instanceof TypeError)status.textContent=getProxyUrl()?"Não foi possível acessar o proxy Cloudflare (rede ou URL do Worker incorreta). Confira a URL em Administração e tente de novo — ou salve a carta com preço manual ou sem cotação.":"Não foi possível acessar o MYP Cards a partir do navegador (rede ou bloqueio CORS). A carta pode ser salva com preço manual ou sem cotação — nenhum preço foi gravado.";
     else status.textContent=msg||"Não foi possível consultar o MYP Cards.";
   }finally{if(btn)btn.disabled=false}
 }
 function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function escapeAttr(s){return escapeHtml(s)}
+// ==================== v12: sincronização, Admin, backup e zoom ====================
+// --- Chaves novas (todas com prefixo pokecolecao.) ---
+const GH_TOKEN_KEY="pokecolecao.github.token.v1";
+const GH_SETTINGS_KEY="pokecolecao.github.settings.v1";
+const MYP_TOKEN_KEY="pokecolecao.myp.token.v1";
+const SYNC_META_KEY="pokecolecao.sync.meta.v1";
+const SYNC_BACKUP_KEY="pokecolecao.sync.backup.v1";
+const LOCAL_DIRTY_KEY="pokecolecao.sync.localChangedAt.v1";
+const SYNC_FILE_VERSION=1;
+
+// --- Zoom de imagem ---
+function openZoom(src,alt){
+  if(!src)return;
+  const dlg=$("zoom-dialog"),img=$("zoom-img");
+  if(!dlg||!img)return;
+  img.src=src;img.alt=alt||"Imagem ampliada da carta";
+  if(typeof dlg.showModal==="function")dlg.showModal();
+}
+
+// --- Configurações do GitHub (sincronização) ---
+function loadGhSettings(){
+  try{const s=JSON.parse(localStorage.getItem(GH_SETTINGS_KEY)||"{}");
+    return {owner:s.owner||"",repo:s.repo||"",branch:s.branch||"main",path:s.path||"pokecolecao-sync.json"};
+  }catch{return {owner:"",repo:"",branch:"main",path:"pokecolecao-sync.json"}}
+}
+function saveGhSettings(s){try{localStorage.setItem(GH_SETTINGS_KEY,JSON.stringify(s))}catch{}}
+function getGhToken(){return (localStorage.getItem(GH_TOKEN_KEY)||"").trim()}
+function setGhToken(t){t=String(t||"").trim();if(t)localStorage.setItem(GH_TOKEN_KEY,t);else localStorage.removeItem(GH_TOKEN_KEY)}
+function tokenTail(t){return t?("••••"+t.slice(-4)):""}
+function getMypToken(){return (localStorage.getItem(MYP_TOKEN_KEY)||"").trim()}
+function setMypToken(t){t=String(t||"").trim();if(t)localStorage.setItem(MYP_TOKEN_KEY,t);else localStorage.removeItem(MYP_TOKEN_KEY)}
+function getSyncMeta(){try{return JSON.parse(localStorage.getItem(SYNC_META_KEY)||"{}")}catch{return {}}}
+function saveSyncMeta(m){try{localStorage.setItem(SYNC_META_KEY,JSON.stringify(m))}catch{}}
+function deviceName(){try{return (navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||"navegador"}catch{return "navegador"}}
+function fmtDateTime(v){if(!v)return "—";const d=new Date(v);if(Number.isNaN(d.getTime()))return "—";return d.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})}
+function ghHeaders(token){return {"Accept":"application/vnd.github+json","Authorization":"Bearer "+token,"X-GitHub-Api-Version":"2022-11-28"}}
+function ghContentsPath(s){return s.path.split("/").filter(Boolean).map(encodeURIComponent).join("/")}
+function ghContentsUrl(s){return `https://api.github.com/repos/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.repo)}/contents/${ghContentsPath(s)}?ref=${encodeURIComponent(s.branch)}`}
+function ghErrorMessage(status,detail){
+  if(status===401)return "Token inválido ou expirado (401). Confira o token em Administração.";
+  if(status===404)return "Repositório, branch ou arquivo não encontrado (404). Confira dono, repositório, branch e caminho.";
+  if(status===403)return "Acesso negado (403): o token pode não ter permissão de Contents (leitura e escrita) nesse repositório, ou o limite da API foi atingido."+(detail?` Detalhe: ${detail}`:"");
+  if(status===429)return "Limite da API do GitHub atingido (429). Aguarde alguns minutos e tente de novo.";
+  return `GitHub respondeu HTTP ${status}. ${detail||""}`.trim();
+}
+async function ghErrorFromResponse(r){
+  let detail="";try{const d=await r.json();detail=d.message||""}catch{}
+  return new Error(ghErrorMessage(r.status,detail));
+}
+function decodeBase64(b64){const bin=atob(String(b64||"").replace(/\s/g,""));const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));return new TextDecoder().decode(bytes)}
+function encodeBase64(str){const bytes=new TextEncoder().encode(str);let bin="";bytes.forEach(b=>{bin+=String.fromCharCode(b)});return btoa(bin)}
+function requireGhConfig(){
+  const s=loadGhSettings(),token=getGhToken();
+  if(!token)throw new Error("Nenhum token do GitHub salvo. Insira o token em Administração.");
+  if(!s.owner||!s.repo)throw new Error("Informe o dono e o nome do repositório em Administração e salve.");
+  return {s,token};
+}
+async function getRemoteSync(s,token){
+  const r=await fetch(ghContentsUrl(s),{headers:ghHeaders(token)});
+  if(r.status===404)return null;
+  if(!r.ok)throw await ghErrorFromResponse(r);
+  const data=await r.json();
+  let parsed;try{parsed=JSON.parse(decodeBase64(data.content||""))}catch{throw new Error("O arquivo de sincronização no GitHub não é um JSON válido.")}
+  return {sha:data.sha,data:parsed};
+}
+function syncPayload(){
+  return {version:SYNC_FILE_VERSION,updatedAt:new Date().toISOString(),device:deviceName(),collection};
+}
+function backupLocalCollection(){
+  try{localStorage.setItem(SYNC_BACKUP_KEY,JSON.stringify({savedAt:new Date().toISOString(),collection}))}catch{}
+}
+function mergeCollections(localList,remoteList){
+  const map=new Map();
+  const keyOf=c=>`${c.id||""}|${c.lang||"pt-br"}|${c.condition||""}|${normalize(c.name||"")}|${stripZeros(c.localId||"")}`;
+  const put=c=>{
+    const k=keyOf(c);const ex=map.get(k);
+    if(!ex){map.set(k,{...c,quantity:Math.max(1,Number(c.quantity)||1)});return}
+    const merged={...ex};
+    merged.quantity=(Number(ex.quantity)||1)+(Number(c.quantity)||1);
+    const exP=Number(ex.priceUpdatedAt)||0,cP=Number(c.priceUpdatedAt)||0;
+    if(cP>exP){["referencePrice","referenceAvgPrice","priceSource","mypInternalCode","mypCardCode","mypEditionCode","priceUpdatedAt"].forEach(f=>{if(c[f]!==undefined)merged[f]=c[f]})}
+    if(!merged.details&&c.details)merged.details=c.details;
+    merged.addedAt=Math.min(Number(ex.addedAt)||Date.now(),Number(c.addedAt)||Date.now());
+    map.set(k,merged);
+  };
+  (localList||[]).forEach(put);(remoteList||[]).forEach(put);
+  return [...map.values()];
+}
+function applyRemoteSync(remoteData,mode){
+  backupLocalCollection();
+  if(mode==="merge")collection=mergeCollections(collection,Array.isArray(remoteData.collection)?remoteData.collection:[]);
+  else collection=(Array.isArray(remoteData.collection)?remoteData.collection:[]).map(c=>({...c,quantity:Math.max(1,Number(c.quantity)||1)}));
+  window.__pokesyncApplying=true;
+  try{saveCollection()}finally{window.__pokesyncApplying=false}
+  const meta=getSyncMeta();
+  const now=Date.now();
+  saveSyncMeta({...meta,lastSyncAt:now,lastDownAt:now,lastRemoteUpdatedAt:remoteData.updatedAt||null});
+  try{localStorage.removeItem(LOCAL_DIRTY_KEY)}catch{}
+  hideSyncConflict();
+  renderSyncInfo();
+  showToast(mode==="merge"?"Coleções mescladas: quantidades somadas.":"Coleção substituída pela versão do GitHub.");
+}
+let pendingRemote=null;
+function showSyncConflict(remoteData,remoteUpdatedMs){
+  pendingRemote={data:remoteData,updatedMs:remoteUpdatedMs};
+  const box=$("sync-conflict"),info=$("sync-conflict-info");
+  if(!box||!info)return;
+  const meta=getSyncMeta();
+  info.innerHTML=`<strong>Conflito de sincronização.</strong> A versão do GitHub é mais recente (${fmtDateTime(remoteUpdatedMs)}, ${Array.isArray(remoteData.collection)?remoteData.collection.length:0} cartas) <em>e</em> a coleção deste aparelho também mudou desde a última sincronização (${fmtDateTime(meta.lastSyncAt||0)}, ${collection.length} cartas). Escolha o que fazer — nada foi substituído ainda.`;
+  box.classList.remove("hidden");
+  box.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+function hideSyncConflict(){pendingRemote=null;$("sync-conflict")?.classList.add("hidden")}
+async function uploadCollectionToGitHub(){
+  const status=$("gh-status");
+  const setStatus=t=>{if(status)status.textContent=t};
+  let cfg;try{cfg=requireGhConfig()}catch(err){setStatus(err.message);showToast(err.message);return}
+  const {s,token}=cfg;
+  setStatus("Enviando coleção para o GitHub…");
+  try{
+    const existing=await getRemoteSync(s,token);
+    const payload=syncPayload();
+    const body={message:"PokéColeção: sincronizar coleção",content:encodeBase64(JSON.stringify(payload,null,2)),branch:s.branch};
+    if(existing&&existing.sha)body.sha=existing.sha;
+    const r=await fetch(`https://api.github.com/repos/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.repo)}/contents/${ghContentsPath(s)}`,{method:"PUT",headers:{...ghHeaders(token),"Content-Type":"application/json"},body:JSON.stringify(body)});
+    if(!r.ok)throw await ghErrorFromResponse(r);
+    const meta=getSyncMeta();const now=Date.now();
+    saveSyncMeta({...meta,lastSyncAt:now,lastUpAt:now,lastRemoteUpdatedAt:payload.updatedAt});
+    try{localStorage.removeItem(LOCAL_DIRTY_KEY)}catch{}
+    renderSyncInfo();
+    setStatus(`Enviado em ${fmtDateTime(now)} — ${collection.length} ${collection.length===1?"carta":"cartas"} no arquivo ${s.path}.`);
+    showToast("Coleção enviada para o GitHub.");
+  }catch(err){
+    const msg=err instanceof TypeError?"Sem internet ou rede indisponível. Confira a conexão e tente de novo.":(err.message||"Falha ao enviar para o GitHub.");
+    setStatus(msg);showToast(msg);
+  }
+}
+async function downloadCollectionFromGitHub(){
+  const status=$("gh-status");
+  const setStatus=t=>{if(status)status.textContent=t};
+  let cfg;try{cfg=requireGhConfig()}catch(err){setStatus(err.message);showToast(err.message);return}
+  const {s,token}=cfg;
+  setStatus("Baixando coleção do GitHub…");
+  try{
+    const remote=await getRemoteSync(s,token);
+    if(!remote){setStatus(`Arquivo ${s.path} não encontrado no repositório. Envie a coleção primeiro (botão “Enviar para o GitHub”).`);return}
+    const remoteData=remote.data;
+    if(!remoteData||!Array.isArray(remoteData.collection)){setStatus("O arquivo de sincronização no GitHub não tem uma coleção válida.");return}
+    const remoteUpdatedMs=Date.parse(remoteData.updatedAt||"")||0;
+    const meta=getSyncMeta();
+    const dirtyAt=Number(localStorage.getItem(LOCAL_DIRTY_KEY)||0);
+    const localChanged=dirtyAt>(meta.lastSyncAt||0)||(!meta.lastSyncAt&&collection.length>0);
+    const remoteNewer=remoteUpdatedMs>(meta.lastSyncAt||0);
+    if(remoteNewer&&localChanged){
+      showSyncConflict(remoteData,remoteUpdatedMs);
+      setStatus("Conflito detectado — escolha abaixo o que fazer. Nada foi substituído.");
+      return;
+    }
+    if(!confirm(`Substituir a coleção deste aparelho (${collection.length} cartas) pela versão do GitHub (${remoteData.collection.length} cartas, atualizada em ${fmtDateTime(remoteUpdatedMs||remoteData.updatedAt)})? A coleção atual fica guardada como backup interno.`))return;
+    applyRemoteSync(remoteData,"remote");
+    setStatus(`Baixado em ${fmtDateTime(Date.now())} — ${collection.length} cartas.`);
+  }catch(err){
+    const msg=err instanceof TypeError?"Sem internet ou rede indisponível. Confira a conexão e tente de novo.":(err.message||"Falha ao baixar do GitHub.");
+    setStatus(msg);showToast(msg);
+  }
+}
+async function testGhConnection(){
+  const status=$("gh-status");
+  const setStatus=t=>{if(status)status.textContent=t};
+  let cfg;try{cfg=requireGhConfig()}catch(err){setStatus(err.message);showToast(err.message);return}
+  const {s,token}=cfg;
+  setStatus("Testando conexão com o GitHub…");
+  try{
+    const r=await fetch(`https://api.github.com/repos/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.repo)}`,{headers:ghHeaders(token)});
+    if(!r.ok)throw await ghErrorFromResponse(r);
+    const d=await r.json();
+    setStatus(`Conexão OK: ${d.full_name||`${s.owner}/${s.repo}`} (${d.private?"privado":"público"}), branch padrão ${d.default_branch||"—"}. Token e repositório funcionando.`);
+    showToast("Conexão com o GitHub OK.");
+  }catch(err){
+    const msg=err instanceof TypeError?"Sem internet ou rede indisponível. Confira a conexão e tente de novo.":(err.message||"Falha ao testar a conexão.");
+    setStatus(msg);showToast(msg);
+  }
+}
+
+// --- Backup local (sem tokens, nunca) ---
+function downloadJsonFile(filename,obj){
+  const blob=new Blob([JSON.stringify(obj,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function exportBackup(){
+  const data={version:1,app:"PokéColeção",exportedAt:new Date().toISOString(),collection,settings:{proxyUrl:getProxyUrl(),github:loadGhSettings()},lastSync:getSyncMeta()};
+  const text=JSON.stringify(data,null,2);
+  if(/github_pat_|ghp_|gho_|ghu_|MYP_API_TOKEN/i.test(text)){showToast("Backup bloqueado: um token foi detectado nos dados. Remova-o e tente de novo.");return}
+  const stamp=new Date().toISOString().slice(0,10);
+  downloadJsonFile(`pokecolecao-backup-${stamp}.json`,data);
+  const st=$("backup-status");if(st)st.textContent=`Backup exportado em ${stamp} com ${collection.length} cartas. Ele NÃO contém nenhum token — guarde os tokens separadamente.`;
+  showToast("Backup local exportado (sem tokens).");
+}
+async function importBackup(file){
+  if(!file)return;
+  let parsed;
+  try{parsed=JSON.parse(await file.text())}catch{showToast("Esse arquivo não é um JSON válido.");return}
+  const incoming=Array.isArray(parsed)?parsed:parsed.collection;
+  if(!Array.isArray(incoming)){showToast("Backup inválido: não há uma coleção nesse arquivo.");return}
+  if(!confirm(`Restaurar o backup com ${incoming.length} cartas, substituindo a coleção atual (${collection.length} cartas)? A coleção atual fica guardada como backup interno.`))return;
+  backupLocalCollection();
+  collection=incoming.map(c=>({...c,quantity:Math.max(1,Number(c.quantity)||1)}));
+  if(parsed.settings){
+    if(typeof parsed.settings.proxyUrl==="string")setProxyUrl(parsed.settings.proxyUrl);
+    if(parsed.settings.github)saveGhSettings({...loadGhSettings(),...parsed.settings.github});
+  }
+  window.__pokesyncApplying=true;
+  try{saveCollection()}finally{window.__pokesyncApplying=false}
+  try{localStorage.setItem(LOCAL_DIRTY_KEY,String(Date.now()))}catch{}
+  refreshAdminFields();
+  const st=$("backup-status");if(st)st.textContent=`Backup importado: ${collection.length} cartas restauradas.`;
+  showToast("Backup importado.");
+}
+
+// --- Admin: carregar, salvar e exibir ---
+function refreshAdminFields(){
+  const s=loadGhSettings();
+  const setVal=(id,v)=>{const el=$(id);if(el)el.value=v??""};
+  setVal("gh-owner",s.owner);setVal("gh-repo",s.repo);setVal("gh-branch",s.branch);setVal("gh-sync-path",s.path);
+  setVal("proxy-url",getProxyUrl());
+  const ghTok=getGhToken(),mypTok=getMypToken();
+  const ghInput=$("gh-token");if(ghInput&&document.activeElement!==ghInput)ghInput.value=ghTok;
+  const mypInput=$("myp-token");if(mypInput&&document.activeElement!==mypInput)mypInput.value=mypTok;
+  const ghSaved=$("gh-token-saved");if(ghSaved)ghSaved.textContent=ghTok?`Token do GitHub salvo neste aparelho: ${tokenTail(ghTok)} (só os últimos 4 caracteres são mostrados).`:"Nenhum token do GitHub salvo neste aparelho.";
+  const mypSaved=$("myp-token-saved");if(mypSaved)mypSaved.textContent=mypTok?`Token do MYP salvo neste aparelho: ${tokenTail(mypTok)} (só para copiar — o app nunca o envia ao MYP).`:"Nenhum token do MYP salvo neste aparelho.";
+  renderSyncInfo();
+  const ps=$("proxy-status");
+  if(ps)ps.textContent=getProxyUrl()?`Proxy ativo: ${getProxyUrl()} — a cotação ao vivo passa pelo Worker (sem token, 10 consultas/min, cache de 5 min por carta).`:"Proxy não configurado — a cotação ao vivo tenta o MYP direto e pode falhar por CORS/403. O GitHub Actions continua como reserva.";
+}
+function renderSyncInfo(){
+  const el=$("sync-info");if(!el)return;
+  const meta=getSyncMeta();
+  const up=meta.lastUpAt?`Último envio: ${fmtDateTime(meta.lastUpAt)}`:"Nunca enviado.";
+  const down=meta.lastDownAt?`Último download: ${fmtDateTime(meta.lastDownAt)}`:"Nunca baixado.";
+  el.textContent=`Sincronização manual — nada é enviado sozinho. ${up} ${down}`;
+}
+function bindPasswordToggle(inputId,btnId){
+  const input=$(inputId),btn=$(btnId);
+  if(!input||!btn)return;
+  btn.addEventListener("click",()=>{
+    const show=input.type==="password";
+    input.type=show?"text":"password";
+    btn.textContent=show?"Ocultar":"Mostrar";
+  });
+}
+async function copyText(text,okMsg){
+  try{await navigator.clipboard.writeText(text);showToast(okMsg);return true}
+  catch{
+    const ta=document.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();
+    let ok=false;try{ok=document.execCommand("copy")}catch{}ta.remove();
+    showToast(ok?okMsg:"Não foi possível copiar. Selecione o texto manualmente.");
+    return ok;
+  }
+}
+function initAdmin(){
+  refreshAdminFields();
+  $("admin-gh-save")?.addEventListener("click",()=>{
+    const s={owner:$("gh-owner")?.value.trim()||"",repo:$("gh-repo")?.value.trim()||"",branch:$("gh-branch")?.value.trim()||"main",path:$("gh-sync-path")?.value.trim()||"pokecolecao-sync.json"};
+    saveGhSettings(s);
+    setGhToken($("gh-token")?.value||"");
+    refreshAdminFields();
+    showToast("Configurações do GitHub salvas neste aparelho.");
+  });
+  $("admin-gh-test")?.addEventListener("click",testGhConnection);
+  $("admin-gh-upload")?.addEventListener("click",uploadCollectionToGitHub);
+  $("admin-gh-download")?.addEventListener("click",downloadCollectionFromGitHub);
+  $("admin-gh-clear-token")?.addEventListener("click",()=>{
+    if(!confirm("Apagar o token do GitHub salvo neste aparelho? A sincronização vai parar de funcionar até você inserir outro token."))return;
+    setGhToken("");refreshAdminFields();showToast("Token do GitHub apagado.");
+  });
+  $("sync-keep-local")?.addEventListener("click",async()=>{hideSyncConflict();await uploadCollectionToGitHub()});
+  $("sync-use-remote")?.addEventListener("click",()=>{if(pendingRemote)applyRemoteSync(pendingRemote.data,"remote")});
+  $("sync-merge")?.addEventListener("click",()=>{if(pendingRemote)applyRemoteSync(pendingRemote.data,"merge")});
+  bindPasswordToggle("gh-token","gh-token-toggle");
+  bindPasswordToggle("myp-token","myp-token-toggle");
+  $("admin-myp-save")?.addEventListener("click",()=>{setMypToken($("myp-token")?.value||"");refreshAdminFields();showToast("Token do MYP salvo só neste aparelho (para copiar — nunca enviado ao MYP).")});
+  $("admin-myp-copy")?.addEventListener("click",async()=>{
+    const t=getMypToken()||$("myp-token")?.value.trim()||"";
+    if(!t){showToast("Nenhum token do MYP para copiar.");return}
+    await copyText(t,"Token do MYP copiado. Cole-o como segredo MYP_API_TOKEN no GitHub Actions ou como variável no Worker.");
+  });
+  $("admin-myp-clear")?.addEventListener("click",()=>{setMypToken("");refreshAdminFields();showToast("Token do MYP apagado deste aparelho.")});
+  // Proxy Cloudflare — mesmos IDs e mesma chave da v11, agora só no Admin.
+  const proxyInput=$("proxy-url");
+  $("proxy-save")?.addEventListener("click",()=>{
+    const v=proxyInput?.value.trim()||"";
+    if(v&&!/^https:\/\//i.test(v)){showToast("A URL do proxy precisa começar com https://");return}
+    setProxyUrl(v);refreshAdminFields();
+    showToast(v?"Proxy Cloudflare salvo. Teste com “Buscar cotação”.":"Proxy removido.");
+  });
+  $("proxy-clear")?.addEventListener("click",()=>{if(proxyInput)proxyInput.value="";setProxyUrl("");refreshAdminFields();showToast("Proxy removido.")});
+  $("proxy-test")?.addEventListener("click",async()=>{
+    const url=getProxyUrl();const st=$("proxy-status");
+    if(!url){showToast("Configure a URL do Worker primeiro.");return}
+    if(st)st.textContent="Testando o proxy com Pikachu…";
+    try{
+      const r=await fetch(`${url}/?nome=Pikachu`);
+      const data=await r.json().catch(()=>null);
+      if(!r.ok)throw new Error(`O proxy respondeu HTTP ${r.status}.`);
+      if(data&&data.error)throw new Error(data.error);
+      if(st)st.textContent="Proxy OK: devolveu o JSON do MYP para Pikachu. A cotação ao vivo está funcionando.";
+      showToast("Proxy Cloudflare OK.");
+    }catch(err){
+      if(st)st.textContent="Falha no teste do proxy: "+(err.message||"erro de rede")+". Confira a URL em Administração.";
+      showToast("Falha no teste do proxy.");
+    }
+  });
+  $("backup-export")?.addEventListener("click",exportBackup);
+  $("backup-import-file")?.addEventListener("change",async e=>{const f=e.target.files?.[0];e.target.value="";await importBackup(f)});
+  // Zoom: clique na imagem ampliada ou no fundo fecha.
+  $("zoom-dialog")?.addEventListener("click",e=>{if(e.target===$("zoom-dialog"))$("zoom-dialog").close()});
+  $("card-dialog")?.addEventListener("click",e=>{const im=e.target.closest("img.zoomable");if(im)openZoom(im.dataset.zoom||im.src,im.alt||"")});
+}
+
 renderAll();
 updateMypCounter();
 loadGhPrices().then(()=>applyGhPricesToCollection()).catch(()=>{});
 $("export-collection")?.addEventListener("click",exportCollection);
-// v11: campo do proxy Cloudflare (Scanner). A URL fica só neste navegador.
-(function initProxySettings(){
-  const input=$("proxy-url"),saveBtn=$("proxy-save"),clearBtn=$("proxy-clear"),statusEl=$("proxy-status");
-  if(!input||!saveBtn)return;
-  input.value=getProxyUrl();
-  const showStatus=()=>{
-    if(!statusEl)return;
-    statusEl.textContent=getProxyUrl()
-      ?`Proxy ativo: ${getProxyUrl()} — a cotação ao vivo passa pelo Worker (sem token, 10 consultas/min, cache de 5 min por carta).`
-      :"Proxy não configurado — a cotação ao vivo tenta o MYP direto e pode falhar por CORS/403. O GitHub Actions continua como reserva.";
-  };
-  showStatus();
-  saveBtn.addEventListener("click",()=>{
-    const v=input.value.trim();
-    if(v&&!/^https:\/\//i.test(v)){showToast("A URL do proxy precisa começar com https://");return}
-    setProxyUrl(v);showStatus();
-    showToast(v?"Proxy Cloudflare salvo. Teste com “Buscar cotação”.":"Proxy removido.");
-  });
-  clearBtn?.addEventListener("click",()=>{input.value="";setProxyUrl("");showStatus();showToast("Proxy removido.");});
-})();
+initAdmin();
 mypTicker=setInterval(updateMypCounter,500);
 if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
