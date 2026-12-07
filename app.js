@@ -3,8 +3,8 @@
 // O chip do topo e o rodapé são HTML estático e também dizem v19, para
 // aparecerem mesmo que este arquivo falhe. Ao subir de versão, troque
 // APP_VERSION, APP_CACHE_NAME e os textos estáticos no index.html juntos.
-const APP_VERSION = "v19";
-const APP_CACHE_NAME = "pokecolecao-shell-v19";
+const APP_VERSION = "v20";
+const APP_CACHE_NAME = "pokecolecao-shell-v20";
 const API_EN = "https://api.tcgdex.net/v2/en";
 const API_PTBR = "https://api.tcgdex.net/v2/pt-br";
 const DB_KEY = "pokecolecao.collection.v1";
@@ -228,26 +228,42 @@ function buildCsvCatalogIndex(cards){
 function scoreCsvName(entry,nameNorm){
   let best=0;
   for(const n of entry.names.values()){
-    const nn=normalize(n);
-    if(!nn)continue;
-    if(nn===nameNorm)return 100;
-    const d=levenshtein(nn,nameNorm);
-    if(d===1&&nn.length>=6)best=Math.max(best,80);
-    else if(d===2&&nn.length>=9)best=Math.max(best,65);
+    // v20: compara o nome da linha com TODAS as variantes do nome do
+    // catálogo (PT e EN) — ex.: "houndour da equipe rocket" casa com
+    // "team rocket s houndour" via trainerNameVariants.
+    for(const nn of trainerNameVariants(n)){
+      if(nn===nameNorm)return 100;
+      const d=levenshtein(nn,nameNorm);
+      if(d===1&&nn.length>=6)best=Math.max(best,80);
+      else if(d===2&&nn.length>=9)best=Math.max(best,65);
+      const ts=tokenSimilarity(nn,nameNorm);
+      if(ts>=67)best=Math.max(best,70);
+    }
   }
   return best;
 }
 // v18: busca de entradas do catálogo por nome (exato ou aproximação
 // forte, distância 1 ou 2 com nome longo). Devolve {entries,score}.
 function csvFindNameEntries(nameNorm,index){
-  const exact=index.byName.get(nameNorm)||[];
-  if(exact.length)return {entries:exact,score:100};
+  // v20: além do nome, busca também cada variante de treinador (PT<->EN);
+  // a primeira variante que casar exatamente vale como nome exato (100).
+  const variants=trainerNameVariants(nameNorm);
+  for(const v of variants){
+    const exact=index.byName.get(v)||[];
+    if(exact.length)return {entries:exact,score:100};
+  }
   let best=null,bestScore=0;
   for(const [k,list] of index.byName){
-    if(k[0]!==nameNorm[0]||Math.abs(k.length-nameNorm.length)>2)continue;
-    const d=levenshtein(k,nameNorm);
-    const s=d===1&&k.length>=6?80:d===2&&k.length>=9?65:0;
-    if(s>bestScore){bestScore=s;best=list}
+    for(const v of variants){
+      if(k[0]!==v[0]||Math.abs(k.length-v.length)>2)continue;
+      const d=levenshtein(k,v);
+      const s=d===1&&k.length>=6?80:d===2&&k.length>=9?65:0;
+      if(s>bestScore){bestScore=s;best=list}
+    }
+    // v20: similaridade por tokens como desempate — nomes de treinador
+    // invertidos têm Levenshtein enorme, mas compartilham os tokens.
+    const ts=tokenSimilarity(k,nameNorm);
+    if(ts>=67&&bestScore<70){bestScore=70;best=list}
   }
   return {entries:best||[],score:bestScore};
 }
@@ -276,19 +292,27 @@ async function recognizeByNumberTotal(row,index){
   const nameNorm=normalize(cleanCsvName(row.name));
   const cands=[...index.byId.values()].filter(e=>e.localIds.has(num));
   if(!cands.length)return null;
+  // v20: ordena por similaridade por TOKENS (não por Levenshtein puro).
+  // "houndour da equipe rocket" vs "team rocket s houndour" tem
+  // Levenshtein enorme (a carta certa pontuava 0 e ficava fora das 5
+  // primeiras), mas compartilha os tokens {houndour, rocket} e sobe para
+  // o topo. Compara todas as variantes (PT e EN) dos dois lados.
   const byNameSim=e=>{
     let best=0;
+    const rowVariants=trainerNameVariants(nameNorm);
     for(const n of e.names.values()){
-      const nn=normalize(n);
-      if(!nn)continue;
-      if(nn===nameNorm)return 100;
-      best=Math.max(best,100-levenshtein(nn,nameNorm)*10);
+      for(const catVariant of trainerNameVariants(n)){
+        for(const rowVariant of rowVariants){
+          if(catVariant===rowVariant)return 100;
+          best=Math.max(best,tokenSimilarity(catVariant,rowVariant));
+        }
+      }
     }
     return best;
   };
   cands.sort((a,b)=>byNameSim(b)-byNameSim(a));
   const matches=[];
-  for(const e of cands.slice(0,5)){
+  for(const e of cands.slice(0,10)){
     const det=await fetchCardDetail(API_EN,e.id);
     if(!det)continue;
     const t=det.set?.printedTotal??det.set?.cardCount?.official;
@@ -413,8 +437,14 @@ async function runCsvImport(recognized,unrecognized,totalRows){
     if(r.row.manualPrice!=null){price=r.row.manualPrice;priceSource="Manual"}
     else if(ghCache){const f=findGhPrice(ghCache,cardLike);if(f&&f.entry&&(f.entry.min_price!=null||f.entry.avg_price!=null)){price=f.entry.min_price??f.entry.avg_price;avg=f.entry.avg_price??null;priceSource="MYP Cards (GitHub Actions)";updatedAt=f.updatedAtMs||Date.now()}}
     const item={id:r.entry.id,lang:r.row.lang,name:r.displayName,setName:cardLike.setName,localId:cardLike.localId,setTotal,image:det?.image?det.image+"/high.webp":"",quantity:r.row.quantity,condition:r.row.condition,addedAt:Date.now(),details:det?extractCardDetails(det):null,referencePrice:price,referenceAvgPrice:avg,priceUpdatedAt:updatedAt,priceSource};
+    // v20: guarda o nome original da linha do CSV como altName quando ele
+    // difere do nome do catálogo (ex.: "Houndour da Equipe Rocket" vs
+    // "Team Rocket's Houndour"). O nome exibido continua sendo o do
+    // catálogo; o altName só serve para a busca de preço no MYP Cards,
+    // que é brasileiro e usa os nomes em português.
+    if(r.row.name&&normalize(r.row.name)!==normalize(r.displayName))item.altName=r.row.name;
     const existing=collection.find(c=>itemKey(c)===itemKey(item));
-    if(existing){existing.quantity=(Number(existing.quantity)||1)+item.quantity;if(!existing.details&&item.details)existing.details=item.details;if(!existing.image&&item.image)existing.image=item.image;if(!existing.setTotal&&item.setTotal)existing.setTotal=item.setTotal;mergedCount++}
+    if(existing){existing.quantity=(Number(existing.quantity)||1)+item.quantity;if(!existing.details&&item.details)existing.details=item.details;if(!existing.image&&item.image)existing.image=item.image;if(!existing.setTotal&&item.setTotal)existing.setTotal=item.setTotal;if(!existing.altName&&item.altName)existing.altName=item.altName;mergedCount++}
     else{collection.push(item);newCount++}
     if(price==null){noPriceCount++;pendingLive.push(collection.find(c=>itemKey(c)===itemKey(item))||item)}
   }
@@ -433,8 +463,15 @@ async function runCsvLivePrices(items){
     if(!canUseMypRequest()){csvStatus("Limite do MYP atingido — as cartas restantes ficam “Sem cotação” até a próxima janela.");break}
     csvStatus(`Consultando preço ${done+1}/${items.length}…`);
     try{
-      const products=await fetchMypByName(item.name);
-      const matches=products.filter(p=>mypNameMatches(p,item.name));
+      let products=await fetchMypByName(item.name);
+      // v20: o MYP Cards é brasileiro e usa os nomes em português. Se a
+      // busca pelo nome do catálogo (em inglês) não retornou nada e a
+      // carta tem altName (nome original do CSV), tenta por ele.
+      if(!products.length&&item.altName&&normalize(item.altName)!==normalize(item.name)){
+        const altProducts=await fetchMypByName(item.altName);
+        if(altProducts.length)products=altProducts;
+      }
+      const matches=products.filter(p=>mypNameMatches(p,item.altName&&normalize(item.altName)!==normalize(item.name)?item.altName:item.name));
       const pool=matches.length?matches:products;
       const scored=pool.map(p=>({p,score:mypNumberScore(p,item.localId,String(item.setTotal||""))})).sort((a,b)=>b.score-a.score);
       const best=scored[0]?.p;
@@ -934,6 +971,56 @@ function levenshtein(a,b){
   }
   return prev[b.length];
 }
+
+// v20: nomes de cartas de treinador. Em português a ordem é invertida:
+// "Houndour da Equipe Rocket" (Pokémon + da + treinador). Em inglês é
+// "Team Rocket's Houndour" (treinador + 's + Pokémon), e "Equipe Rocket"
+// vira "Team Rocket". O catálogo pt-BR (só TCG Pocket) nem tem essas
+// cartas, então o reconhecimento precisa traduzir a forma PT<->EN.
+// Os nomes aqui já estão normalizados (sem acentos, minúsculos).
+const TRAINER_PT_EN={
+ "equipe rocket":"team rocket","misty":"misty","sabrina":"sabrina","brock":"brock","erika":"erika","giovanni":"giovanni","koga":"koga","blaine":"blaine","lt surge":"lt surge","tenente surge":"lt surge","janine":"janine","lance":"lance","bruno":"bruno","lorelei":"lorelei","agatha":"agatha","will":"will","karen":"karen","falkner":"falkner","bugsy":"bugsy","whitney":"whitney","morty":"morty","chuck":"chuck","jasmine":"jasmine","pryce":"pryce","clair":"clair","roxanne":"roxanne","brawly":"brawly","wattson":"wattson","flannery":"flannery","norman":"norman","winona":"winona","tate":"tate","liza":"liza","wallace":"wallace","sidney":"sidney","phoebe":"phoebe","glacia":"glacia","drake":"drake","steven":"steven"
+};
+// Devolve as variantes de um nome normalizado (PT e EN), sem duplicatas,
+// incluindo o próprio nome. Ex.: "houndour da equipe rocket" ->
+// ["houndour da equipe rocket","team rocket s houndour","team rocket houndour"].
+function trainerNameVariants(name){
+  const base=normalize(name);
+  const out=[];
+  const push=v=>{v=normalize(v);if(v&&!out.includes(v))out.push(v)};
+  push(base);
+  if(!base)return out;
+  // PT -> EN: "houndour da equipe rocket" -> "team rocket s houndour"
+  let m=base.match(/^(.*?) d[ao] (.+)$/);
+  if(m){
+    const poke=m[1].trim(),trainerPt=m[2].trim();
+    const trainerEn=TRAINER_PT_EN[trainerPt]||trainerPt;
+    push(`${trainerEn} s ${poke}`);
+    push(`${trainerEn} ${poke}`);
+  }
+  // EN -> PT: "team rocket s houndour" -> "houndour da equipe rocket"
+  m=base.match(/^(.+?) s (.+)$/);
+  if(m){
+    const trainerEn=m[1].trim(),poke=m[2].trim();
+    const trainerPt=Object.keys(TRAINER_PT_EN).find(k=>TRAINER_PT_EN[k]===trainerEn);
+    if(trainerPt)push(`${poke} da ${trainerPt}`);
+    push(`${poke} ${trainerEn}`);
+  }
+  return out;
+}
+// Similaridade por tokens: 100 * (tokens em comum) / max(tokens de a, tokens de b).
+// Ignora o "s" solto do possessivo e as preposições da/do/de. Ex.:
+// "houndour da equipe rocket" vs "team rocket s houndour" -> tokens em
+// comum {houndour, rocket} = 2/3 = 67, bem acima de qualquer outra carta
+// com o mesmo número (que fica em 0).
+function tokenSimilarity(a,b){
+  const toks=s=>normalize(s).split(/[\s-]+/).filter(t=>t&&t!=="s"&&t!=="da"&&t!=="do"&&t!=="de"&&t!=="das"&&t!=="dos");
+  const A=toks(a),B=toks(b);
+  if(!A.length||!B.length)return 0;
+  const setB=new Set(B);
+  const common=A.filter(t=>setB.has(t)).length;
+  return 100*common/Math.max(A.length,B.length);
+}
 async function getCatalogCards(){
   const cacheKey="pokecolecao.tcgdex.cards.multilang.v2";
   try{
@@ -963,20 +1050,28 @@ async function rankCandidates(ocrText){
   const fullText=` ${normalize(ocrText)} `;
   const numberHints=[...ocrText.matchAll(/\b([0-9]{1,3})\s*\/\s*([0-9]{1,3})\b/g)].map(m=>m[1].replace(/^0+(?=\d)/,""));
   const all=await getCatalogCards();
-  if(normalizedCatalogSrc!==all){normalizedCatalog=all.map(c=>normalize(c.name));normalizedCatalogSrc=all}
+  // v20: para cada carta, guarda as variantes do nome (PT e EN) — a carta
+  // física em português diz "Houndour da Equipe Rocket" e o catálogo diz
+  // "Team Rocket's Houndour"; há correspondência exata se QUALQUER
+  // variante casar com a linha do OCR ou com o texto completo.
+  if(normalizedCatalogSrc!==all){normalizedCatalog=all.map(c=>trainerNameVariants(c.name));normalizedCatalogSrc=all}
   const ranked=[];
   all.forEach((card,idx)=>{
-    const name=normalizedCatalog[idx];
+    const variants=normalizedCatalog[idx]||[];
+    const name=variants[0]||"";
     if(!name||name.length<3)return;   // nomes de 1–2 letras (ex.: "N") casavam com ruído do OCR
-    const exactLine=lines.some(line=>line===name);
-    const exactInText=name.length>=4&&fullText.includes(` ${name} `);
+    const exactLine=lines.some(line=>variants.includes(line));
+    const exactInText=variants.some(v=>v.length>=4&&fullText.includes(` ${v} `));
     let fuzzy=0;
-    if(!exactInText&&!exactLine&&name.length>=6){
-      for(const line of lines){
-        if(Math.abs(line.length-name.length)<=2){
-          const distance=levenshtein(line,name);
-          if(distance<=1)fuzzy=Math.max(fuzzy,78);
-          else if(distance===2&&name.length>=9)fuzzy=Math.max(fuzzy,58);
+    if(!exactInText&&!exactLine){
+      for(const v of variants){
+        if(v.length<6)continue;
+        for(const line of lines){
+          if(Math.abs(line.length-v.length)<=2){
+            const distance=levenshtein(line,v);
+            if(distance<=1)fuzzy=Math.max(fuzzy,78);
+            else if(distance===2&&v.length>=9)fuzzy=Math.max(fuzzy,58);
+          }
         }
       }
     }
@@ -1157,7 +1252,7 @@ async function lookupGhPriceFirst(card){
 async function lookupMypPrice(card){
   const status=$("myp-quote-status"),results=$("myp-price-results");
   if(!status||!results)return;
-  const name=($("edit-name")?.value||card.name||"").trim();
+  let name=($("edit-name")?.value||card.name||"").trim();
   // v16: o campo Número aceita "055 / 165" — o total vai para o desempate
   // do preço (mypNumberScore), junto com o total já salvo na carta.
   const parsedNum=parseCardNumber($("edit-number")?.value||card.localId||"");
@@ -1170,6 +1265,15 @@ async function lookupMypPrice(card){
   try{
     status.textContent=`Buscando “${name}”${numberLabel?` · nº ${numberLabel}`:""} no MYP Cards…`;
     let found=await fetchMypByName(name);
+    // v20: o MYP Cards usa os nomes em português. Se a busca pelo nome do
+    // catálogo (em inglês, ex.: "Team Rocket's Houndour") não retornou
+    // nada e a carta tem altName (nome original do CSV, ex.: "Houndour da
+    // Equipe Rocket"), tenta por ele antes de qualquer outro fallback.
+    if(!found.length&&card.altName&&normalize(card.altName)!==normalize(name)){
+      status.textContent=`Sem resultado para “${name}”. Tentando “${card.altName}” (nome em português)…`;
+      found=await fetchMypByName(card.altName);
+      if(found.length)name=card.altName;
+    }
     // Se o nome completo não retornou nada, tenta só a primeira palavra (ex.: “Pikachu ex” → “Pikachu”).
     if(!found.length&&name.includes(" ")){
       status.textContent=`Sem resultado para “${name}”. Tentando “${name.split(" ")[0]}”…`;
