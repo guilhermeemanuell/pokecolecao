@@ -644,6 +644,13 @@ function trCategory(t){const k=nkey(t);return CATEGORY_PT[k]||(k==="treinador"?"
 function trRarity(t){const k=String(t||"").trim().toLowerCase();return RARITY_PT[k]||String(t||"")}
 function trAbilityType(t){const k=String(t||"").trim().toLowerCase();return ABILITY_TYPE_PT[k]||ABILITY_TYPE_PT[nkey(t)]||String(t||"")}
 function trCost(list){return (list||[]).map(trType).join(" · ")}
+// v30: ícone de tipo de energia para os custos de ataque e as linhas de
+// características — círculo colorido com a letra oficial do TCG (a mesma
+// usada no texto das cartas: W = Água, R = Fogo, L = Raios etc.). O
+// Incolor usa a estrela, que é o próprio símbolo da energia Incolor.
+const TYPE_ICON_LETTER={grass:"G",fire:"R",water:"W",lightning:"L",psychic:"P",fighting:"F",darkness:"D",metal:"M",dragon:"N",colorless:"★"};
+const TYPE_ICON_COLOR={grass:"#16a34a",fire:"#ea580c",water:"#2563eb",lightning:"#ca8a04",psychic:"#db2777",fighting:"#b91c1c",darkness:"#475569",metal:"#64748b",dragon:"#7c3aed",colorless:"#9ca3af"};
+function typeIcon(t){const k=nkey(t);const l=TYPE_ICON_LETTER[k]||"?";const c=TYPE_ICON_COLOR[k]||"#9ca3af";return `<span class="type-icon" style="background:${c}" title="${escapeAttr(trType(t))}">${l}</span>`}
 // Mescla textos (nome, ataques, habilidades, descrição) do catálogo pt-BR sobre o detalhe EN, quando existirem.
 function mergePtText(en,pt){
   if(!en||!pt)return en||pt||null;
@@ -790,12 +797,15 @@ async function backfillDetails(){
 }
 // Formata os dados completos de uma carta (detalhe TCGdex) para o diálogo e para a ficha da coleção.
 // Rótulos em pt-BR; nomes de carta/ataque/habilidade que só existem em inglês ficam em inglês, sem tradução inventada.
-function formatCardDetailsHtml(d){
+// v30: ficha reorganizada como no app de referência — "Detalhes do cartão"
+// em cartões com o rótulo em cima e o valor embaixo, "Ataques" com a
+// habilidade em destaque, os custos como ícones de energia e as linhas de
+// PS, Fraqueza, Resistência e Custo de recuo logo abaixo dos ataques.
+function formatCardDetailsHtml(d,item){
   if(!d)return `<p class="detail-note">Os dados completos desta carta não foram salvos quando ela foi adicionada (versão anterior). Os dados básicos acima continuam válidos.</p>`;
   const rows=[];
-  if(d.category)rows.push(["Categoria",trCategory(d.category)]);
-  if(d.hp!=null)rows.push(["PS (pontos de saúde)",String(d.hp)]);
-  if(d.types&&d.types.length)rows.push(["Tipo",d.types.map(trType).join(" · ")]);
+  if(d.category)rows.push(["Tipo",trCategory(d.category)]);
+  if(d.types&&d.types.length)rows.push(["Energia",d.types.map(trType).join(" · ")]);
   if(d.stage)rows.push(["Estágio",trStage(d.stage)]);
   const mech=specialMechanic(d._name,d);
   if(mech&&nkey(d.category).includes("pokemon"))rows.push(["Mecânica especial",mech]);
@@ -804,16 +814,26 @@ function formatCardDetailsHtml(d){
   if(d.evolveFrom)rows.push(["Evolui de",d.evolveFrom]);
   if(d.rarity)rows.push(["Raridade",trRarity(d.rarity)]);
   if(d.illustrator)rows.push(["Ilustrador",d.illustrator]);
-  if(d.weaknesses&&d.weaknesses.length)rows.push(["Fraqueza",d.weaknesses.map(w=>`${trType(w.type)} ${w.value}`).join(" · ")]);
-  if(d.resistances&&d.resistances.length)rows.push(["Resistência",d.resistances.map(w=>`${trType(w.type)} ${w.value}`).join(" · ")]);
-  if(d.retreat!=null&&d.retreat!=="")rows.push(["Custo de recuo",String(d.retreat)]);
-  const grid=rows.length?`<dl class="detail-grid">${rows.map(([k,v])=>`<div class="detail-row"><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join("")}</dl>`:"";
-  const attacks=(d.attacks||[]).length?`<div class="detail-block"><h4>Ataques</h4>${d.attacks.map(a=>`<div class="attack-item"><div class="attack-head"><strong>${escapeHtml(a.name||"Ataque")}</strong><span>${a.damage!=null&&a.damage!==""?escapeHtml(a.damage):"—"}</span></div>${a.cost&&a.cost.length?`<div class="attack-cost">Custo: ${escapeHtml(trCost(a.cost))}</div>`:""}${a.effect?`<p>${escapeHtml(a.effect)}</p>`:""}</div>`).join("")}</div>`:"";
-  const abilities=(d.abilities||[]).length?`<div class="detail-block"><h4>Habilidades</h4>${d.abilities.map(a=>`<div class="ability-item"><strong>${escapeHtml(a.name||"Habilidade")}</strong>${a.type?` <span class="ability-type">${escapeHtml(trAbilityType(a.type))}</span>`:""}${a.effect?`<p>${escapeHtml(a.effect)}</p>`:""}</div>`).join("")}</div>`:"";
+  if(d.setName||item?.setName)rows.push(["Conjunto",d.setName||item.setName]);
+  if(item)rows.push(["Número",formatCardNumber(item)||"—"]);
+  const grid=rows.length?`<div class="detail-block"><h4>Detalhes do cartão</h4><dl class="detail-grid">${rows.map(([k,v])=>`<div class="detail-cell"><span class="detail-cell-label">${escapeHtml(k)}</span><span class="detail-cell-value">${escapeHtml(v)}</span></div>`).join("")}</dl></div>`:"";
+  const isPokemon=nkey(d.category).includes("pokemon");
+  const abilities=(d.abilities||[]).map(a=>`<div class="ability-item">${a.type?`<span class="ability-type">${escapeHtml(trAbilityType(a.type))}</span>`:""}<strong>${escapeHtml(a.name||"Habilidade")}</strong>${a.effect?`<p>${escapeHtml(a.effect)}</p>`:""}</div>`).join("");
+  const attacks=(d.attacks||[]).map(a=>`<div class="attack-item"><div class="attack-head">${a.cost&&a.cost.length?`<span class="attack-cost-icons">${a.cost.map(typeIcon).join("")}</span>`:""}<strong>${escapeHtml(a.name||"Ataque")}</strong><span class="attack-damage">${a.damage!=null&&a.damage!==""?escapeHtml(a.damage):"—"}</span></div>${a.effect?`<p>${escapeHtml(a.effect)}</p>`:""}</div>`).join("");
+  // PS, Fraqueza, Resistência e Custo de recuo como linhas com ícone, logo
+  // abaixo dos ataques (como no app de referência).
+  const statRow=(icon,label,value)=>`<div class="stat-row"><span class="stat-row-label">${icon}${escapeHtml(label)}</span><span class="stat-row-value">${escapeHtml(value)}</span></div>`;
+  let stats="";
+  if(isPokemon){
+    const wk=d.weaknesses&&d.weaknesses[0];
+    const rs=d.resistances&&d.resistances[0];
+    stats=`<div class="stat-rows">${statRow(d.types&&d.types[0]?typeIcon(d.types[0]):"","PS",d.hp!=null?String(d.hp):"—")}${statRow(wk?typeIcon(wk.type):"","Fraqueza",wk?wk.value:"—")}${statRow(rs?typeIcon(rs.type):"","Resistência",rs?rs.value:"—")}${statRow(`<span class="type-icon" style="background:#9ca3af" title="Incolor">★</span>`,"Custo de recuo",d.retreat!=null&&d.retreat!==""?String(d.retreat):"—")}</div>`;
+  }
+  const attacksBlock=(abilities||attacks||stats)?`<div class="detail-block"><h4>Ataques</h4>${abilities}${attacks}${stats}</div>`:"";
   const effect=d.effect?`<div class="detail-block"><h4>Efeito</h4><p class="detail-desc">${escapeHtml(d.effect)}</p></div>`:"";
   const desc=d.description?`<p class="detail-desc">${escapeHtml(d.description)}</p>`:"";
-  if(!grid&&!attacks&&!abilities&&!effect&&!desc)return `<section class="card-details" aria-label="Dados completos da carta"><p class="detail-note">O catálogo não retornou dados completos para esta carta.</p></section>`;
-  return `<section class="card-details" aria-label="Dados completos da carta">${grid}${attacks}${abilities}${effect}${desc}</section>`;
+  if(!grid&&!attacksBlock&&!effect&&!desc)return `<section class="card-details" aria-label="Dados completos da carta"><p class="detail-note">O catálogo não retornou dados completos para esta carta.</p></section>`;
+  return `<section class="card-details" aria-label="Dados completos da carta">${grid}${attacksBlock}${effect}${desc}</section>`;
 }
 function extractCardDetails(card){
   if(!card)return null;
@@ -845,7 +865,7 @@ function extractCardDetails(card){
 let detailsFetchToken=0;
 function detailsPriceHtml(item){
   const hasPrice=item.referencePrice!==null&&item.referencePrice!==undefined&&item.referencePrice!==""&&Number.isFinite(Number(item.referencePrice));
-  if(!hasPrice)return "Sem cotação";
+  if(!hasPrice)return `<span class="no-price">Sem cotação</span>`;
   let srcText=item.priceSource||"";
   if(item.priceSource==="Manual"&&item.manualCheckedAt)srcText+=` · conferido pelo robô em ${formatGhUpdated(new Date(Number(item.manualCheckedAt)).toISOString())}, sem cotação no catálogo`;
   if(item.manualPriceBackup!=null&&item.priceSource!=="Manual")srcText+=` · substitui o manual de ${money(item.manualPriceBackup)}`;
@@ -878,12 +898,14 @@ function openItemDetails(item){
   const added=item.addedAt?new Date(item.addedAt).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):"—";
   const image=item.image||"";
   const d0=item.details||null;
-  const detailsHtml=d0?formatCardDetailsHtml(d0)
+  const detailsHtml=d0?formatCardDetailsHtml(d0,item)
     :item.id?`<div id="details-loading" class="card-details"><p class="detail-note">Carregando características…</p></div>`
     :`<div class="card-details"><p class="detail-note">Os dados completos desta carta não estavam salvos (versão antiga ou importação sem detalhe). Os dados básicos acima continuam válidos.</p></div>`;
   $("dialog-content").innerHTML=`<form method="dialog" class="dialog-top"><span>${escapeHtml(item.name)}</span><button class="icon-btn" aria-label="Fechar">✕</button></form>
-  <div class="dialog-card details-layout">${image?`<div class="details-img-wrap"><img src="${escapeAttr(image)}" alt="${escapeAttr(item.name)}"><button class="secondary-btn details-zoom-btn" id="details-zoom" type="button">Ampliar imagem</button></div>`:""}<div class="dialog-fields"><div class="detail-summary"><span><strong>Coleção</strong>${escapeHtml(item.setName||"—")}</span><span><strong>Número</strong>${escapeHtml(formatCardNumber(item)||"—")}</span><span><strong>Idioma</strong>${escapeHtml(langLabel)}</span><span><strong>Conservação</strong>${escapeHtml(conditionLabel(item.condition))}</span><span><strong>Quantidade</strong>${Number(item.quantity)||1}x</span><span><strong>Adicionada em</strong>${escapeHtml(added)}</span><span><strong>Preço de referência</strong><span id="details-price-value">${detailsPriceHtml(item)}</span></span></div></div></div>
+  ${image?`<div class="details-hero"><img src="${escapeAttr(image)}" alt="${escapeAttr(item.name)}"><button class="secondary-btn details-zoom-btn" id="details-zoom" type="button">Ampliar imagem</button></div>`:""}
+  <div class="details-price-hero"><span class="details-price-label">Preço de referência</span><span id="details-price-value" class="details-price-value">${detailsPriceHtml(item)}</span></div>
   <div id="details-body">${detailsHtml}</div>
+  <div class="detail-block"><h4>Na sua coleção</h4><div class="detail-summary"><span><strong>Idioma</strong>${escapeHtml(langLabel)}</span><span><strong>Conservação</strong>${escapeHtml(conditionLabel(item.condition))}</span><span><strong>Quantidade</strong>${Number(item.quantity)||1}x</span><span><strong>Adicionada em</strong>${escapeHtml(added)}</span></div></div>
   <section class="myp-quote-box hidden" id="details-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Toque em “Buscar cotação” para consultar.</div><div id="myp-price-results"></div><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
   <div class="myp-quote-box hidden" id="details-edit-box"><div class="myp-quote-heading"><strong>Editar carta</strong></div><div class="dialog-fields"><label>Quantidade<input id="details-edit-qty" type="number" min="0" value="${Number(item.quantity)||1}"></label><label>Conservação<select id="details-edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}"${c===(item.condition||"NM")?" selected":""}>${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label><label>Preço manual (R$, opcional — em branco mantém o atual)<input id="details-edit-manual" inputmode="decimal" placeholder="ex.: 12,50"></label></div><div class="dialog-actions"><button class="secondary-btn" id="details-edit-cancel" type="button">Cancelar</button><button class="primary-btn" id="details-edit-save" type="button">Salvar alterações</button></div></div>
   <div class="dialog-actions details-actions"><button class="secondary-btn danger-btn" id="details-remove" type="button">Remover carta</button><button class="secondary-btn" id="details-edit" type="button">Editar</button><button class="secondary-btn" id="details-quote" type="button">Buscar cotação</button><button class="primary-btn" id="close-details" type="button">Fechar</button></div>`;
@@ -1472,7 +1494,7 @@ function openAddDialog(card){
   const image=(card.image||"")+"/high.webp";
   const cardDetails=extractCardDetails(card);
   $("dialog-content").innerHTML=`<div class="dialog-card"><img class="zoomable" data-zoom="${escapeAttr(image)}" src="${escapeAttr(image)}" onerror="this.onerror=null;this.src='${escapeAttr((card.image||"")+".png")}'" alt=""><div class="dialog-fields"><label>Nome<input id="edit-name" value="${escapeAttr(card.name||"")}"></label><label>Coleção<input id="edit-set" value="${escapeAttr(card.set?.name||"")}"></label><label>Número<input id="edit-number" value="${escapeAttr(formatCardNumber(card)||card.localId||"")}"></label><label>Quantidade<input id="edit-qty" type="number" min="1" value="1"></label><label>Conservação<select id="edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}">${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label></div></div>
-  ${formatCardDetailsHtml(cardDetails)}
+  ${formatCardDetailsHtml(cardDetails,card)}
   <section class="myp-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Consultando preços disponíveis…</div><button type="button" class="secondary-btn myp-search-btn" id="myp-search">Buscar cotação por nome e número</button><div id="myp-price-results"></div><label class="myp-manual">Ou informe o preço manualmente (R$)<input id="edit-manual-price" inputmode="decimal" placeholder="ex.: 12,50"></label><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
   <div class="dialog-actions"><button class="secondary-btn" id="cancel-add">Cancelar</button><button class="primary-btn" id="confirm-add">Adicionar à coleção</button></div>`;
   // v29: a confirmação de leitura continua como modal — a tela cheia no
