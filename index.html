@@ -161,7 +161,7 @@
             </div>
             <p class="hint" id="gh-status" aria-live="polite"></p>
             <p class="hint" id="sync-info" aria-live="polite"></p>
-            <p class="hint">As configurações acima valem só para <strong>este aparelho</strong> — elas não viajam na sincronização. Para configurar o outro aparelho, use “Copiar configurações (sem a chave)” e cole lá, ou importe a cópia de segurança (ela já traz dono, repositório, ramificação e caminho, sem a chave); depois só digite a chave de acesso.</p>
+            <p class="hint">As configurações acima valem só para <strong>este aparelho</strong> — elas não viajam na sincronização. Para configurar o outro aparelho, exporte as configurações no cartão “Configurações — exportar e importar” abaixo (traz tudo, inclusive as chaves) e importe lá; ou use “Copiar configurações (sem a chave)” e cole lá, digitando a chave depois.</p>
             <dialog id="sync-conflict-dialog" class="sync-dialog">
               <form method="dialog" class="dialog-top"><span>Conflito de sincronização</span><button class="icon-btn" aria-label="Fechar">✕</button></form>
               <p class="hint" id="sync-conflict-info"></p>
@@ -222,12 +222,32 @@
 
           <article class="admin-card">
             <h4>Cópia de segurança local</h4>
-            <p class="hint">A cópia de segurança <strong>NÃO contém nenhuma chave de acesso</strong>. Ela guarda a coleção e as configurações não secretas (endereço do intermediário e dados do repositório). Depois de importar a cópia em outro aparelho, insira as chaves de acesso de novo em Administração.</p>
+            <p class="hint">A cópia de segurança <strong>NÃO contém nenhuma chave de acesso</strong>. Ela guarda a coleção e as configurações não secretas (endereço do intermediário e dados do repositório). Para trazer as chaves junto, use “Exportar configurações” no cartão abaixo.</p>
             <div class="admin-actions">
               <button class="primary-btn" id="backup-export" type="button">Exportar cópia de segurança</button>
               <label class="secondary-btn" for="backup-import-file">Importar cópia de segurança<input type="file" id="backup-import-file" accept="application/json,.json" hidden></label>
             </div>
             <p class="hint" id="backup-status" aria-live="polite"></p>
+          </article>
+
+          <article class="admin-card">
+            <h4>Configurações — exportar e importar (com as chaves)</h4>
+            <p class="hint admin-warn">⚠️ Este arquivo <strong>contém as suas chaves de acesso</strong> (GitHub, intermediário e MYP). Guarde-o só neste aparelho: nunca o envie para ninguém nem o coloque no repositório. Serve para configurar outro aparelho — ou este mesmo, depois de limpar os dados do navegador — sem digitar tudo de novo.</p>
+            <div class="admin-actions">
+              <button class="primary-btn" id="config-export" type="button">Exportar configurações</button>
+              <label class="secondary-btn" for="config-import-file">Importar configurações<input type="file" id="config-import-file" accept="application/json,.json" hidden></label>
+            </div>
+            <p class="hint" id="config-status" aria-live="polite"></p>
+            <p class="hint">O arquivo é um JSON chamado <strong>pokecolecao-config.json</strong> — você também pode escrevê-lo à mão num editor de texto:</p>
+            <pre class="config-example">{
+  "github": {"owner": "seu-usuario", "repo": "pokecolecao-sync",
+             "branch": "main", "path": "pokecolecao-sync.json"},
+  "githubToken": "github_pat_...",
+  "proxyUrl": "https://pokecolecao-precos.seu-nome.workers.dev",
+  "mypToken": "sua-chave-myp",
+  "autoSync": true
+}</pre>
+            <p class="hint">Só os campos presentes no arquivo são alterados; o resto continua como está. Depois de importar, toque em “Testar conexão” no cartão do GitHub para confirmar.</p>
           </article>
 
           <article class="admin-card">

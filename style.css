@@ -133,6 +133,8 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 .scan-queue-remove:hover{color:#dc2626}
 #add-all-queued{width:100%}
 .scan-queue .hint{margin:9px 0 0}
+/* v35: exemplo do arquivo de configurações (JSON) no Admin. */
+.config-example{background:#f7f8fa;border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:11px;line-height:1.6;overflow:auto;white-space:pre-wrap;word-break:break-word;color:#374151;margin:0 0 10px}
 .camera-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
 .camera-actions button:disabled{opacity:.4;cursor:not-allowed}
 .hint{font-size:11px;color:#6b7280;line-height:1.5}

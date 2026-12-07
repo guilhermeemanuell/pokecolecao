@@ -2349,16 +2349,36 @@ function renderAppVersion(){
   const foot=$("app-footer-version");
   if(foot)foot.textContent=`PokéColeção ${APP_VERSION} · Reconhecimento local experimental`;
 }
+// v35: pede ao navegador para buscar o service worker novo agora. Sem isso,
+// o navegador só verifica o sw.js de tempos em tempos (até 24 h), então o
+// app podia ficar na versão antiga mesmo com a versão nova já publicada.
+async function forceSwUpdate(){
+  try{const reg=await navigator.serviceWorker?.getRegistration();if(reg)await reg.update()}catch{}
+}
 function initUpdateCheck(){
   renderAppVersion();
   checkForAppUpdate(false);
-  document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkForAppUpdate(false)});
+  forceSwUpdate();
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden){checkForAppUpdate(false);forceSwUpdate()}});
+  document.addEventListener("pageshow",()=>{checkForAppUpdate(false);forceSwUpdate()});
+  // Verifica de novo a cada 5 minutos com o app aberto, sem precisar sair e voltar.
+  setInterval(()=>{if(!document.hidden){checkForAppUpdate(false);forceSwUpdate()}},5*60*1000);
   $("update-reload")?.addEventListener("click",async()=>{
-    // Pede ao navegador para buscar o service worker novo agora e recarrega.
-    // O sw novo instala com skipWaiting e assume; se após o recarregamento
-    // o chip do topo ainda mostrar a versão antiga, recarregue mais uma vez.
-    try{const reg=await navigator.serviceWorker?.getRegistration();if(reg)await reg.update()}catch{}
-    setTimeout(()=>location.reload(),600);
+    // v35: antes o app recarregava 600 ms depois de pedir o sw novo — se ele
+    // ainda não tivesse terminado de instalar/assumir, o recarregamento caía
+    // na versão antiga de novo. Agora espera o sw novo assumir (evento
+    // controllerchange) e só recarrega depois; se nada mudar em 4 s,
+    // recarrega assim mesmo para não travar.
+    try{await forceSwUpdate()}catch{}
+    await new Promise(resolve=>{
+      let done=false;
+      const finish=()=>{if(!done){done=true;resolve()}};
+      setTimeout(finish,4000);
+      if(navigator.serviceWorker){
+        navigator.serviceWorker.addEventListener("controllerchange",finish,{once:true});
+      }else finish();
+    });
+    location.reload();
   });
   $("update-dismiss")?.addEventListener("click",()=>{updateDismissedVersion=updateBannerVersion;hideUpdateBanner()});
   $("check-update")?.addEventListener("click",()=>checkForAppUpdate(true));
@@ -2504,6 +2524,53 @@ async function importBackup(file){
   scheduleAutoSync();
 }
 
+// --- Exportar / importar configurações COM as chaves (v35) ---
+// Diferente da cópia de segurança (que nunca tem chaves) e do copiar/colar
+// (que não inclui a chave), este arquivo existe justamente para restaurar as
+// credenciais de uma vez: depois de limpar os dados do navegador ou num
+// aparelho novo, basta importar o pokecolecao-config.json. O arquivo contém
+// segredos — guarde-o só neste aparelho, nunca o envie nem o coloque no repo.
+function exportConfig(){
+  const data={
+    app:"PokéColeção",
+    kind:"pokecolecao-config",
+    version:1,
+    exportedAt:new Date().toISOString(),
+    github:loadGhSettings(),
+    githubToken:getGhToken(),
+    proxyUrl:getProxyUrl(),
+    mypToken:getMypToken(),
+    autoSync:isAutoSyncEnabled()
+  };
+  downloadJsonFile("pokecolecao-config.json",data);
+  const st=$("config-status");
+  if(st)st.textContent="Configurações exportadas. Guarde o arquivo só neste aparelho — ele contém as suas chaves de acesso.";
+  showToast("Configurações exportadas (com as chaves).");
+}
+async function importConfig(file){
+  if(!file)return;
+  let parsed;
+  try{parsed=JSON.parse(await file.text())}catch{showToast("Esse arquivo não é um JSON válido.");return}
+  if(!parsed||typeof parsed!=="object"){showToast("Arquivo inválido.");return}
+  const applied=[];
+  if(parsed.github&&typeof parsed.github==="object"){
+    const g=parsed.github;
+    if(g.owner&&g.repo){
+      saveGhSettings({owner:String(g.owner),repo:String(g.repo),branch:String(g.branch||"main"),path:String(g.path||"pokecolecao-sync.json")});
+      applied.push("repositório");
+    }
+  }
+  if(typeof parsed.githubToken==="string"&&parsed.githubToken.trim()){setGhToken(parsed.githubToken);applied.push("chave do GitHub")}
+  if(typeof parsed.proxyUrl==="string"){setProxyUrl(parsed.proxyUrl);applied.push("intermediário")}
+  if(typeof parsed.mypToken==="string"&&parsed.mypToken.trim()){setMypToken(parsed.mypToken);applied.push("chave do MYP")}
+  if(typeof parsed.autoSync==="boolean"){setAutoSyncEnabled(parsed.autoSync);applied.push("sincronização automática")}
+  if(!applied.length){showToast("O arquivo não trouxe nenhuma configuração reconhecida.");return}
+  refreshAdminFields();
+  const st=$("config-status");
+  if(st)st.textContent=`Configurações importadas: ${applied.join(", ")}.${applied.includes("chave do GitHub")?" Toque em “Testar conexão” para confirmar.":""}`;
+  showToast("Configurações importadas: "+applied.join(", ")+".");
+}
+
 // --- Admin: carregar, salvar e exibir ---
 function refreshAdminFields(){
   const s=loadGhSettings();
@@ -2616,6 +2683,8 @@ function initAdmin(){
   });
   $("backup-export")?.addEventListener("click",exportBackup);
   $("backup-import-file")?.addEventListener("change",async e=>{const f=e.target.files?.[0];e.target.value="";await importBackup(f)});
+  $("config-export")?.addEventListener("click",exportConfig);
+  $("config-import-file")?.addEventListener("change",async e=>{const f=e.target.files?.[0];e.target.value="";await importConfig(f)});
   // Zoom: clique na imagem ampliada ou no fundo fecha.
   $("zoom-dialog")?.addEventListener("click",e=>{if(e.target===$("zoom-dialog"))$("zoom-dialog").close()});
   $("card-dialog")?.addEventListener("click",e=>{const im=e.target.closest("img.zoomable");if(im)openZoom(im.dataset.zoom||im.src,im.alt||"")});
