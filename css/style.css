@@ -50,3 +50,6 @@
 
 .candidate-noimg{width:62px;height:86px;display:grid;place-items:center;background:#11151b;border-radius:7px;color:#687384;font-size:24px}
 @media(max-width:680px){body.camera-fullscreen .candidate-noimg{width:35px;height:49px}}
+
+.qty-editor{display:inline-flex;align-items:center;background:#2a303b;border-radius:8px;overflow:hidden}.qty-editor button{border:0;background:transparent;color:#e7ebf1;width:28px;height:28px;font-size:16px;line-height:1}.qty-editor button:hover{background:#3a4351}.qty-editor input{width:36px;text-align:center;background:transparent;border:0;color:#fff;font-size:12px;font-weight:700;-moz-appearance:textfield;appearance:textfield}.qty-editor input::-webkit-outer-spin-button,.qty-editor input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.myp-search-btn{width:100%;margin-bottom:8px}.myp-manual{display:grid;gap:5px;font-size:10px;color:#aab5c3;margin-top:10px}.myp-manual input{background:#10141b;color:#fff;border:1px solid #3b4553;border-radius:8px;padding:9px;font-size:12px}
