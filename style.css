@@ -142,7 +142,8 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 .value-empty h3{font-size:17px;margin:12px 0 7px}
 .value-empty p{font-size:12px;line-height:1.7;color:var(--muted);max-width:490px}
 .value-empty a{color:var(--yellow-dark);font-size:12px;text-decoration:none;margin-top:8px}
-.app-footer{border-top:1px solid #e3e6ea;margin-top:48px;padding:18px 0 4px;display:flex;justify-content:space-between;color:#6b7280;font-size:10px}
+.app-footer{border-top:1px solid #e3e6ea;margin-top:48px;padding:18px 0 4px;display:flex;flex-wrap:wrap;justify-content:space-between;color:#6b7280;font-size:10px}
+.app-footer .sync-status-line{flex-basis:100%;margin-bottom:10px}
 .app-footer a{color:#4b5563}
 .card-dialog{background:#ffffff;color:var(--text);border:1px solid #e3e6ea;border-radius:18px;width:min(480px,calc(100% - 28px));padding:20px;box-shadow:0 20px 80px #00000033}
 .card-dialog::backdrop{background:#050609c9;backdrop-filter:blur(4px)}

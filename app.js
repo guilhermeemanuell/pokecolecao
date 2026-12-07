@@ -970,35 +970,58 @@ function renderRecent(){
   $("recent-grid").innerHTML=items.length?items.map(tile).join(""):`<div class="empty-state"><div class="empty-icon">▧</div><strong>Sua coleção começa aqui</strong><span>Leia sua primeira carta para adicioná-la.</span><button class="primary-btn" data-page="scanner">Abrir leitor</button></div>`;
   $("recent-grid").querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
 }
+// v26: filtros de raridade. A chave é a raridade do TCGdex normalizada
+// (details.rarity, em inglês); o rótulo é o usado pelo Guilherme. "Rara
+// Ultra" cobre "Ultra Rare" (e "Rare Ultra", caso apareça); "Rara Mega
+// Ataque" é o "Mega Attack Rare" e "Mega Rara Hiper" é o "Mega Hyper
+// Rare" da coleção Megaevolução — ambos confirmados no catálogo ao vivo.
+const RARITY_FILTERS=[
+  ["common","Comum"],["uncommon","Incomum"],["rare","Rara"],
+  ["double rare","Rara Dupla"],["ultra rare","Rara Ultra"],
+  ["illustration rare","Ilustração Rara"],
+  ["special illustration rare","Ilustração Rara Especial"],
+  ["mega attack rare","Rara Mega Ataque"],
+  ["mega hyper rare","Mega Rara Hiper"]
+];
+// Raridade normalizada da carta, para o filtro ("rare ultra" vira
+// "ultra rare"). Sem details.rarity, a carta só aparece no "Padrão".
+function rarityKey(c){
+  const n=normalize(c.details?.rarity||"");
+  return n==="rare ultra"?"ultra rare":n;
+}
 // v25: monta as opções do filtro da Coleção conforme o que existe
 // cadastrado. "Padrão" aparece sempre e é a primeira opção. Cada filtro
-// de tipo/estágio/mecânica só entra na lista quando há pelo menos uma
-// carta Pokémon cadastrada que se encaixa nele; quando a última carta
+// de tipo/estágio/mecânica/raridade só entra na lista quando há pelo
+// menos uma carta cadastrada que se encaixa nele; quando a última carta
 // daquele filtro sai da coleção, a opção some. Se o filtro selecionado
 // deixar de existir, volta para "Padrão".
 function renderCollectionFilter(){
   const sel=$("collection-filter");if(!sel)return;
   const prev=sel.value||"default";
-  const hasType={},hasSub={};
+  const hasType={},hasSub={},hasRarity={};
   for(const c of collection){
     const k=classifyCard(c);
-    if(!k||k.kind!=="pokemon")continue;
-    hasType[k.type]=true;
-    // O estágio do filtro é o estágio REAL da carta (details.stage), não
-    // o "sub" da classificação: uma carta Estágio 2 com mecânica especial
-    // (ex, V, VMAX...) aparece tanto em "Estágio 2" quanto em "Mecânicas
-    // Especiais". O "sub" da classificação dá prioridade à mecânica e
-    // esconderia a carta do filtro de estágio.
-    if(k.sub==="special")hasSub.special=true;
-    const st=nkey(c.details?.stage).replace(/-/g,"");
-    if(st==="basic"||st==="baby"||st==="restored")hasSub.basic=true;
-    else if(st==="stage1")hasSub.stage1=true;
-    else if(st==="stage2")hasSub.stage2=true;
+    if(k&&k.kind==="pokemon"){
+      hasType[k.type]=true;
+      // O estágio do filtro é o estágio REAL da carta (details.stage), não
+      // o "sub" da classificação: uma carta Estágio 2 com mecânica especial
+      // (ex, V, VMAX...) aparece tanto em "Estágio 2" quanto em "Mecânicas
+      // Especiais". O "sub" da classificação dá prioridade à mecânica e
+      // esconderia a carta do filtro de estágio.
+      if(k.sub==="special")hasSub.special=true;
+      const st=nkey(c.details?.stage).replace(/-/g,"");
+      if(st==="basic"||st==="baby"||st==="restored")hasSub.basic=true;
+      else if(st==="stage1")hasSub.stage1=true;
+      else if(st==="stage2")hasSub.stage2=true;
+    }
+    const rk=rarityKey(c);
+    if(RARITY_FILTERS.some(([v])=>v===rk))hasRarity[rk]=true;
   }
   const defs=[["default","Padrão"],
     ...TYPE_GROUPS.map(g=>[g.key,g.label]),
-    ["basic","Básicos"],["stage1","Estágio 1"],["stage2","Estágio 2"],["special","Mecânicas Especiais"]];
-  const avail=defs.filter(([v])=>v==="default"||hasType[v]||hasSub[v]);
+    ["basic","Básicos"],["stage1","Estágio 1"],["stage2","Estágio 2"],["special","Mecânicas Especiais"],
+    ...RARITY_FILTERS];
+  const avail=defs.filter(([v])=>v==="default"||hasType[v]||hasSub[v]||hasRarity[v]);
   sel.innerHTML=avail.map(([v,l])=>`<option value="${escapeAttr(v)}">${escapeHtml(l)}</option>`).join("");
   sel.value=avail.some(([v])=>v===prev)?prev:"default";
 }
@@ -1019,6 +1042,9 @@ function renderCollection(){
   const mode=$("collection-filter")?.value||"default";
   if(mode!=="default"){
     const match=c=>{
+      // Raridade: vale para qualquer carta com details.rarity (Pokémon,
+      // Treinador e Energia), não só Pokémon.
+      if(RARITY_FILTERS.some(([v])=>v===mode))return rarityKey(c)===mode;
       const k=classifyCard(c);
       if(!k||k.kind!=="pokemon")return false;
       // Estágio pelo estágio real da carta (ver renderCollectionFilter):
