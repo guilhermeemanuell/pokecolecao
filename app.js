@@ -147,7 +147,18 @@ function parseCsvText(text){
   if(field!==""||row.length){row.push(field);rows.push(row)}
   return rows.filter(r=>r.some(v=>String(v||"").trim()!==""));
 }
-const CSV_HEADER_MAP={nome:"name",name:"name",carta:"name",card:"name",colecao:"setName",set:"setName",expansao:"setName",edicao:"setName",edition:"setName",serie:"setName",numero:"localId",number:"localId",localid:"localId",quantidade:"quantity",quantity:"quantity",qty:"quantity",qtd:"quantity",condicao:"condition",condition:"condition",estado:"condition",idioma:"lang",language:"lang",lang:"lang",preco:"manualPrice",precomanual:"manualPrice",price:"manualPrice",valor:"manualPrice"};
+const CSV_HEADER_MAP={nome:"name",name:"name",carta:"name",card:"name",cardname:"name",nomedacarta:"name",pokemon:"name",cartapokemon:"name",nomedocard:"name",namecard:"name",colecao:"setName",set:"setName",setname:"setName",expansao:"setName",expansion:"setName",expansionname:"setName",nomedaexpansao:"setName",edicao:"setName",edition:"setName",serie:"setName",numero:"localId",number:"localId",localid:"localId",numerodacarta:"localId",no:"localId",n:"localId",num:"localId",quantidade:"quantity",quantity:"quantity",qty:"quantity",qtd:"quantity",condicao:"condition",condition:"condition",estado:"condition",idioma:"lang",language:"lang",lang:"lang",preco:"manualPrice",precomanual:"manualPrice",price:"manualPrice",valor:"manualPrice"};
+// v18: limpeza do nome da carta vindo do CSV, antes do reconhecimento.
+// Remove parênteses no final ("Golduck (SV03.5)", "Mienshao (White
+// Flare)"), sufixos comuns separados por " - " (" - Reverse Holo",
+// " - Holo", " - Normal", " - Foil", " - 1st Edition") e aspas soltas.
+// O nome exibido na coleção continua sendo o do catálogo (displayName).
+function cleanCsvName(raw){
+  let s=String(raw??"").trim().replace(/^"+|"+$/g,"").trim();
+  s=s.replace(/\s*\([^)]*\)\s*$/,"").trim();
+  s=s.replace(/\s+-\s+(reverse holo|reverse|holo|foil|non-holo|non holo|normal|1st edition|unlimited)\s*$/i,"").trim();
+  return s;
+}
 function parseCsvRows(text){
   const raw=parseCsvText(text);
   if(!raw.length)return [];
@@ -156,6 +167,13 @@ function parseCsvRows(text){
   const hasHeader=first.some(k=>k==="name")||first.filter(Boolean).length>=2;
   const rows=hasHeader?raw.slice(1):raw;
   const colMap=hasHeader?first:null;
+  // v18: cabeçalho do nome não reconhecido (ex.: uma coluna estranha que
+  // não está no mapa): se a primeira coluna da primeira linha de dados
+  // contiver texto não numérico, trate-a como o nome da carta.
+  if(hasHeader&&colMap&&!colMap.includes("name")&&rows.length){
+    const firstCell=String(rows[0][0]??"").trim();
+    if(/[A-Za-zÀ-ÿ]/.test(firstCell))colMap[0]="name";
+  }
   // Preço no CSV: aceita "12,50" e "1.234,56" (BR) e "12.5" (decimal com ponto).
   // Ponto só é separador de milhar quando há vírgula, vários pontos, ou
   // exatamente 3 dígitos depois dele ("1.234" = 1234).
@@ -168,7 +186,7 @@ function parseCsvRows(text){
   return rows.map(cells=>{
     const get=f=>{if(!colMap)return "";const i=colMap.indexOf(f);return i>=0?(cells[i]??""):""};
     const pos=hasHeader?null:cells;
-    const name=(hasHeader?get("name"):pos[0]||"").trim();
+    const name=cleanCsvName(hasHeader?get("name"):pos[0]||"");
     const setName=(hasHeader?get("setName"):pos[1]||"").trim();
     // v16: o número aceita "055 / 165", "055/165", "055" ou "55".
     // parseCardNumber separa o número da carta do total da coleção.
@@ -212,12 +230,11 @@ function scoreCsvName(entry,nameNorm){
   }
   return best;
 }
-async function recognizeCsvRow(row,index){
-  const nameNorm=normalize(row.name);
-  if(!nameNorm)return null;
-  const entries=index.byName.get(nameNorm)||[];
-  if(entries.length)return pickCsvEntry(entries,row,100);
-  // Sem nome exato: aproximação forte (distância 1 ou 2, nome longo).
+// v18: busca de entradas do catálogo por nome (exato ou aproximação
+// forte, distância 1 ou 2 com nome longo). Devolve {entries,score}.
+function csvFindNameEntries(nameNorm,index){
+  const exact=index.byName.get(nameNorm)||[];
+  if(exact.length)return {entries:exact,score:100};
   let best=null,bestScore=0;
   for(const [k,list] of index.byName){
     if(k[0]!==nameNorm[0]||Math.abs(k.length-nameNorm.length)>2)continue;
@@ -225,11 +242,70 @@ async function recognizeCsvRow(row,index){
     const s=d===1&&k.length>=6?80:d===2&&k.length>=9?65:0;
     if(s>bestScore){bestScore=s;best=list}
   }
-  if(!best||bestScore<65)return null;
-  return pickCsvEntry(best,row,bestScore);
+  return {entries:best||[],score:bestScore};
+}
+async function recognizeCsvRow(row,index){
+  const nameNorm=normalize(cleanCsvName(row.name));
+  if(!nameNorm)return null;
+  const {entries,score}=csvFindNameEntries(nameNorm,index);
+  if(entries.length){
+    const rec=await pickCsvEntry(entries,row,score);
+    if(rec)return rec;
+    // Nome casou mas o número não: tenta o fallback por número+total.
+    return recognizeByNumberTotal(row,index);
+  }
+  // Nome não reconhecido nem por aproximação: tenta pelo número+total.
+  return recognizeByNumberTotal(row,index);
+}
+// v18: fallback por número + total da coleção. Cobre nomes com erro
+// forte, nomes em português diferentes do inglês e nomes abreviados,
+// desde que o número e o total estejam certos (ex.: "055 / 165").
+// Aceita somente se houver EXATAMENTE 1 candidata com esse número e
+// esse total; com mais de 1 é ambíguo e não aceita. Máx. 5 candidatas
+// consultadas, preferindo as de nome mais parecido com o da linha.
+async function recognizeByNumberTotal(row,index){
+  if(!row.localId||row.setTotal==null)return null;
+  const num=stripZeros(row.localId);
+  const nameNorm=normalize(cleanCsvName(row.name));
+  const cands=[...index.byId.values()].filter(e=>e.localIds.has(num));
+  if(!cands.length)return null;
+  const byNameSim=e=>{
+    let best=0;
+    for(const n of e.names.values()){
+      const nn=normalize(n);
+      if(!nn)continue;
+      if(nn===nameNorm)return 100;
+      best=Math.max(best,100-levenshtein(nn,nameNorm)*10);
+    }
+    return best;
+  };
+  cands.sort((a,b)=>byNameSim(b)-byNameSim(a));
+  const matches=[];
+  for(const e of cands.slice(0,5)){
+    const det=await fetchCardDetail(API_EN,e.id);
+    if(!det)continue;
+    const t=det.set?.printedTotal??det.set?.cardCount?.official;
+    if(Number(t)===Number(row.setTotal))matches.push(e);
+  }
+  if(matches.length!==1)return null;
+  return {entry:matches[0],nameScore:40,numberMatch:true,setMismatch:false,ambiguous:false,totalMatch:true,numberFallback:true};
+}
+// v18: motivo do não reconhecimento, para mostrar por linha no resumo
+// e no relatório final (em vez de uma lista sem explicação).
+function csvUnrecognizedReason(row,index){
+  const nameNorm=normalize(cleanCsvName(row.name));
+  if(!nameNorm)return "nome vazio";
+  const {entries,score}=csvFindNameEntries(nameNorm,index);
+  if(!entries.length||score<65)return "nome não encontrado no catálogo";
+  if(row.localId&&!entries.some(e=>e.localIds.has(stripZeros(row.localId))))return "número não encontrado para esse nome";
+  return "não reconhecido — confira nome e número";
 }
 async function pickCsvEntry(entries,row,nameScore){
   const withNum=row.localId?entries.filter(e=>e.localIds.has(stripZeros(row.localId))):entries;
+  // v18: número informado mas nenhuma candidata tem esse número — NÃO
+  // cai para a primeira entrada (importaria a impressão errada). Retorna
+  // null e o reconhecimento tenta o fallback por número+total.
+  if(row.localId&&!withNum.length)return null;
   const pool=withNum.length?withNum:entries;
   const sorted=[...pool].sort((a,b)=>a.id.localeCompare(b.id));
   const numberMatch=!!(row.localId&&sorted[0].localIds.has(stripZeros(row.localId)));
@@ -264,30 +340,42 @@ function openCsvDialog(title,html){
 async function handleCsvFile(file){
   let text="";try{text=await file.text()}catch{showToast("Não foi possível ler esse arquivo.");return}
   const rows=parseCsvRows(text);
-  if(!rows.length){showToast("Nenhuma linha válida no CSV. Baixe o modelo e confira o formato.");return}
+  if(!rows.length){
+    // v18: mostra os cabeçalhos lidos, para o usuário ver o que o app
+    // entendeu (ou não) do arquivo — em vez de um erro genérico.
+    const headers=(parseCsvText(text)[0]||[]).map(h=>String(h??"").trim()).filter(Boolean);
+    const msg=headers.length?`Nenhuma linha válida no CSV. Cabeçalhos encontrados: ${headers.join(" | ")} — o nome não foi identificado. Use o modelo (nome,colecao,numero,quantidade,condicao,idioma).`:"Nenhuma linha válida no CSV. Baixe o modelo e confira o formato.";
+    showToast(msg);csvStatus(msg);return;
+  }
   csvStatus(`Lendo ${rows.length} linhas do CSV…`);
   let catalog=[];
-  try{catalog=await getCatalogCards()}catch{showToast("Não foi possível carregar o catálogo para reconhecer as cartas. Tente de novo com internet.");csvStatus("");return}
+  try{catalog=await getCatalogCards()}catch(err){
+    // v18: diz qual catálogo falhou (getCatalogCards inclui o detalhe
+    // na mensagem), em vez de deixar o usuário achando que as cartas
+    // não existem.
+    const msg=err&&err.message?err.message:"Não foi possível carregar o catálogo para reconhecer as cartas. Tente de novo com internet.";
+    showToast(msg);csvStatus(msg);return;
+  }
   const index=buildCsvCatalogIndex(catalog);
   const recognized=[],unrecognized=[];
   for(let i=0;i<rows.length;i++){
     csvStatus(`Reconhecendo ${i+1}/${rows.length}…`);
     const rec=await recognizeCsvRow(rows[i],index);
-    if(!rec){unrecognized.push(rows[i]);continue}
+    if(!rec){unrecognized.push({...rows[i],_reason:csvUnrecognizedReason(rows[i],index)});continue}
     const display=rec.entry.names.get(rows[i].lang)||rec.entry.names.get("en")||rec.entry.names.get("pt-br")||rows[i].name;
-    recognized.push({row:rows[i],entry:rec.entry,displayName:display,numberMatch:rec.numberMatch,setMismatch:rec.setMismatch,ambiguous:rec.ambiguous,totalMatch:rec.totalMatch});
+    recognized.push({row:rows[i],entry:rec.entry,displayName:display,numberMatch:rec.numberMatch,setMismatch:rec.setMismatch,ambiguous:rec.ambiguous,totalMatch:rec.totalMatch,numberFallback:!!rec.numberFallback});
   }
   csvStatus("");
   if(!recognized.length){
-    openCsvDialog("Importar CSV",`<p class="hint">Nenhuma das ${rows.length} linhas foi reconhecida com segurança. Confira os nomes (devem ser iguais aos do catálogo) e tente de novo. A coleção em branco não impede a importação — basta nome + número.</p><ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(formatCardNumber(r)||"")}`:""}</li>`).join("")}</ul><div class="dialog-actions"><button class="primary-btn" id="csv-close" type="button">Fechar</button></div>`);
+    openCsvDialog("Importar CSV",`<p class="hint">Nenhuma das ${rows.length} linhas foi reconhecida com segurança. Confira os nomes (devem ser iguais aos do catálogo) e tente de novo. A coleção em branco não impede a importação — basta nome + número.</p><ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(formatCardNumber(r)||"")}`:""}${r._reason?` — <em>${escapeHtml(r._reason)}</em>`:""}</li>`).join("")}</ul><div class="dialog-actions"><button class="primary-btn" id="csv-close" type="button">Fechar</button></div>`);
     $("csv-close").onclick=()=>$("csv-dialog").close();return;
   }
   const overLimit=rows.length>100;
   openCsvDialog("Confirmar importação",`
     <p class="hint">CSV com <strong>${rows.length} linhas</strong>: <strong>${recognized.length} reconhecidas</strong> e <strong>${unrecognized.length} não reconhecidas</strong> (não serão importadas). Cartas que já existem na coleção terão a quantidade somada, em vez de duplicar. <strong>A coleção em branco não impede a importação</strong> — o reconhecimento funciona com nome + número; a coleção e o total (ex.: o 165 de "055 / 165") só servem para confirmar qual impressão é, quando há mais de uma.</p>
     ${overLimit?`<p class="hint admin-warn">CSV grande: a cotação ao vivo respeita o limite de 10 consultas por minuto do MYP, então pode levar vários minutos para cotar todas — o prices.json do GitHub Actions cobre primeiro o que já estiver cotado.</p>`:""}
-    <ul class="csv-list">${recognized.slice(0,10).map(r=>`<li>${escapeHtml(r.displayName)} · ${escapeHtml(r.row.setName||"coleção não informada")} · nº ${escapeHtml(formatCardNumber(r.row)||"—")} · ${r.row.quantity}x${r.totalMatch?" · <em>impressão confirmada pelo total da coleção</em>":""}${r.setMismatch?" · <em>coleção não confirmada no catálogo</em>":""}${r.ambiguous?" · <em>mais de uma impressão com esse nome e número — coleção/total não confirmaram qual é; usando a primeira</em>":""}</li>`).join("")}${recognized.length>10?`<li>…e mais ${recognized.length-10}.</li>`:""}</ul>
-    ${unrecognized.length?`<p class="hint">Não reconhecidas:</p><ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(formatCardNumber(r)||"")}`:""}</li>`).join("")}</ul>`:""}
+    <ul class="csv-list">${recognized.slice(0,10).map(r=>`<li>${escapeHtml(r.displayName)} · ${escapeHtml(r.row.setName||"coleção não informada")} · nº ${escapeHtml(formatCardNumber(r.row)||"—")} · ${r.row.quantity}x${r.numberFallback?` · <em>reconhecida pelo número ${escapeHtml(formatCardNumber(r.row)||"")}, nome não conferiu</em>`:""}${r.totalMatch&&!r.numberFallback?" · <em>impressão confirmada pelo total da coleção</em>":""}${r.setMismatch?" · <em>coleção não confirmada no catálogo</em>":""}${r.ambiguous?" · <em>mais de uma impressão com esse nome e número — coleção/total não confirmaram qual é; usando a primeira</em>":""}</li>`).join("")}${recognized.length>10?`<li>…e mais ${recognized.length-10}.</li>`:""}</ul>
+    ${unrecognized.length?`<p class="hint">Não reconhecidas:</p><ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(formatCardNumber(r)||"")}`:""}${r._reason?` — <em>${escapeHtml(r._reason)}</em>`:""}</li>`).join("")}</ul>`:""}
     <div class="dialog-actions"><button class="secondary-btn" id="csv-cancel" type="button">Cancelar</button><button class="primary-btn" id="csv-confirm" type="button">Importar ${recognized.length} cartas</button></div>`);
   $("csv-cancel").onclick=()=>$("csv-dialog").close();
   $("csv-confirm").onclick=async()=>{$("csv-dialog").close();await runCsvImport(recognized,unrecognized,rows.length)};
@@ -325,7 +413,7 @@ async function runCsvImport(recognized,unrecognized,totalRows){
   }
   saveCollection();
   csvStatus("");
-  openCsvDialog("Importação concluída",`<p class="hint"><strong>${newCount} cartas novas</strong> importadas e <strong>${mergedCount} quantidades somadas</strong> a cartas que já existiam (de ${totalRows} linhas). ${unrecognized.length?`<strong>${unrecognized.length} não reconhecidas</strong> e não importadas.`:""}</p><p class="hint">Sem cotação por enquanto: <strong>${noPriceCount}</strong> — ${pendingLive.length?`a cotação ao vivo continua em segundo plano (limite de 10/min do MYP) e o preço aparece quando a consulta retornar.`:"todas já tinham preço do GitHub Actions ou manual."}</p>${unrecognized.length?`<ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(formatCardNumber(r)||"")}`:""}</li>`).join("")}</ul>`:""}<div class="dialog-actions"><button class="primary-btn" id="csv-close" type="button">Fechar</button></div>`);
+  openCsvDialog("Importação concluída",`<p class="hint"><strong>${newCount} cartas novas</strong> importadas e <strong>${mergedCount} quantidades somadas</strong> a cartas que já existiam (de ${totalRows} linhas). ${unrecognized.length?`<strong>${unrecognized.length} não reconhecidas</strong> e não importadas.`:""}</p><p class="hint">Sem cotação por enquanto: <strong>${noPriceCount}</strong> — ${pendingLive.length?`a cotação ao vivo continua em segundo plano (limite de 10/min do MYP) e o preço aparece quando a consulta retornar.`:"todas já tinham preço do GitHub Actions ou manual."}</p>${unrecognized.length?`<ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(formatCardNumber(r)||"")}`:""}${r._reason?` — <em>${escapeHtml(r._reason)}</em>`:""}</li>`).join("")}</ul>`:""}<div class="dialog-actions"><button class="primary-btn" id="csv-close" type="button">Fechar</button></div>`);
   $("csv-close").onclick=()=>$("csv-dialog").close();
   showToast(`CSV importado: ${newCount} novas, ${mergedCount} somadas.`);
   if(pendingLive.length)runCsvLivePrices(pendingLive);
@@ -852,7 +940,12 @@ async function getCatalogCards(){
     fetch(`${API_PTBR}/cards`).then(r=>{if(!r.ok)throw new Error("Catálogo pt-BR indisponível");return r.json()}).then(cards=>cards.map(c=>({...c,lang:"pt-br"})))
   ]);
   const cards=results.filter(r=>r.status==="fulfilled").flatMap(r=>r.value);
-  if(!cards.length)throw new Error("Não foi possível carregar os catálogos TCGdex.");
+  // v18: diz qual catálogo falhou, para o erro não parecer que as cartas
+  // não existem (ex.: só o EN falhou e o pt-BR carregou, ou vice-versa).
+  if(!cards.length){
+    const failed=results.map((r,i)=>r.status==="rejected"?(i===0?"internacional (EN)":"pt-BR"):null).filter(Boolean);
+    throw new Error(`Não foi possível carregar o catálogo do TCGdex${failed.length?` (${failed.join(" e ")} indisponível)`:"."} Verifique a internet e tente de novo.`);
+  }
   const unique=[...new Map(cards.map(c=>[`${c.lang}:${c.id}`,c])).values()];
   try{localStorage.setItem(cacheKey,JSON.stringify({time:Date.now(),cards:unique}))}catch{}
   return unique;
