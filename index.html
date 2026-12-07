@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#111318">
+  <meta name="theme-color" content="#ffffff">
   <meta name="description" content="Organize sua coleção Pokémon TCG.">
   <title>PokéColeção</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="app-shell">
@@ -122,12 +122,27 @@
 
       <section class="page" id="page-value">
         <div class="section-heading"><div><h3>Valorização da coleção</h3><p>Acompanhe as cotações registradas para suas cartas.</p></div></div>
-        <div class="value-empty">
-          <div class="value-icon">↗</div>
-          <h3>Seu histórico começa com a primeira cotação</h3>
-          <p>A integração de preços será ativada após validarmos a fonte brasileira e suas condições de acesso. Nenhum preço fictício será exibido como cotação real.</p>
-          <a href="https://mypcards.com" target="_blank" rel="noopener">Fonte de preços: MYP Cards ↗</a>
+        <div class="stats-grid value-summary">
+          <article class="stat-card featured">
+            <div class="stat-label">Valor total estimado</div>
+            <div class="stat-value" id="value-total">—</div>
+            <div class="stat-foot">Soma do preço de referência × quantidade, só das cartas com cotação</div>
+          </article>
+          <article class="stat-card">
+            <div class="stat-label">Com cotação</div>
+            <div class="stat-value" id="value-quoted">0</div>
+            <div class="stat-foot" id="value-quoted-foot">Cartas diferentes com preço registrado</div>
+          </article>
+          <article class="stat-card">
+            <div class="stat-label">Sem cotação</div>
+            <div class="stat-value" id="value-unquoted">0</div>
+            <div class="stat-foot">Cartas diferentes sem preço registrado</div>
+          </article>
         </div>
+        <div class="value-top" id="value-top"></div>
+        <div class="section-heading"><div><h3>Valor por carta</h3><p>Preço de referência × quantidade</p></div></div>
+        <div id="value-list" class="value-list"></div>
+        <p class="hint value-note">Cotações do MYP Cards ou informadas manualmente, referentes a cartas avulsas não graduadas. Os valores não refletem a condição específica (NM, LP, MP, HP ou DM) da sua carta física e podem mudar com o mercado. Nenhum preço fictício é exibido: sem cotação, a carta entra como “Sem cotação” e não soma no total. Fonte: <a href="https://mypcards.com" target="_blank" rel="noopener">MYP Cards ↗</a></p>
       </section>
 
       <footer class="app-footer"><span>PokéColeção · Reconhecimento local experimental</span><span>Catálogo: <a href="https://tcgdex.dev/" target="_blank" rel="noopener">TCGdex</a></span></footer>
@@ -146,6 +161,6 @@
     <div id="dialog-content"></div>
   </dialog>
   <div id="toast" class="toast" role="status"></div>
-  <script src="js/app.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
