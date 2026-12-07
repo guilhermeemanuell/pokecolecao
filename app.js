@@ -601,15 +601,14 @@ function renderStats(){
   $("collection-subtitle").textContent=`${count} ${count===1?"carta":"cartas"} na sua coleção`;
 }
 function itemKey(c){return `${c.id}|${c.lang||"pt-br"}|${c.condition||""}`}
-function tile(c,editable){
-  const img=c.image?`<img class="zoomable" data-zoom="${escapeAttr(c.image)}" src="${escapeAttr(c.image)}" alt="${escapeAttr(c.name)}" loading="lazy">`:`<span class="tile-no-image">▧</span>`;
-  const hasPrice=c.referencePrice!==null&&c.referencePrice!==undefined&&c.referencePrice!==""&&Number.isFinite(Number(c.referencePrice));
-  const price=hasPrice?money(c.referencePrice):"Sem cotação";
-  const source=hasPrice&&c.priceSource&&c.priceSource.startsWith("MYP Cards")?`<a class="tile-source" href="https://mypcards.com" target="_blank" rel="noopener">Fonte: MYP Cards${c.priceSource.includes("GitHub Actions")?" (via GitHub Actions)":c.priceSource.includes("proxy")?" (ao vivo, via intermediário)":""} ↗</a>`:"";
-  const d=c.details||null;
-  const firstAttack=d&&Array.isArray(d.attacks)&&d.attacks.length?d.attacks[0]:null;
-  const detailsLine=d?`<div class="tile-details"><span class="tile-hp">${(()=>{const m=nkey(d.category).includes("pokemon")?specialMechanic(c.name,d):null;return m?`<b class="tile-mech">${escapeHtml(m)}</b> `:""})()}${d.hp!=null?`PS ${escapeHtml(d.hp)}`:escapeHtml(trCategory(d.category)||"Sem PS")}</span>${firstAttack?`<span class="tile-attack" title="${escapeAttr(firstAttack.name)}">${escapeHtml(firstAttack.name)}${firstAttack.damage!=null&&firstAttack.damage!==""?` · ${escapeHtml(firstAttack.damage)}`:""}</span>`:`<span class="tile-attack">${d.effect?"Carta de efeito":"Sem ataque registrado"}</span>`}</div>`:"";
-  return `<article class="card-tile" data-key="${escapeAttr(itemKey(c))}" tabindex="0" role="button" aria-label="Ver detalhes de ${escapeAttr(c.name)}"><div class="tile-image">${img}</div><div class="tile-info"><strong title="${escapeAttr(c.name)}">${escapeHtml(c.name)}</strong><div class="tile-meta">${escapeHtml(c.setName||"Coleção não identificada")} · ${escapeHtml(formatCardNumber(c)||"")}</div>${detailsLine}<div class="tile-bottom">${editable?`<span class="qty-editor" data-key="${escapeAttr(itemKey(c))}"><button type="button" data-qty="-1" aria-label="Diminuir quantidade">−</button><input type="number" min="0" inputmode="numeric" value="${Number(c.quantity)||1}" aria-label="Quantidade"><button type="button" data-qty="1" aria-label="Aumentar quantidade">+</button></span>`:`<span class="tile-qty">${Number(c.quantity)||1}x</span>`}<span class="tile-price">${price}</span></div>${source}</div></article>`;
+// v29: o tile da Coleção mostra praticamente só a imagem da carta. Nome,
+// coleção, PS, ataque, preço e quantidade saíram do tile e só aparecem na
+// ficha, ao tocar na carta. Só fica um selo "×N" quando a quantidade é
+// maior que 1. A quantidade continua editável na ficha (botão Editar).
+function tile(c){
+  const img=c.image?`<img src="${escapeAttr(c.image)}" alt="${escapeAttr(c.name)}" loading="lazy">`:`<span class="tile-no-image">▧</span>`;
+  const qty=(Number(c.quantity)||1)>1?`<span class="tile-qty-badge">×${Number(c.quantity)||1}</span>`:"";
+  return `<article class="card-tile" data-key="${escapeAttr(itemKey(c))}" tabindex="0" role="button" aria-label="Ver detalhes de ${escapeAttr(c.name)}"><div class="tile-image">${img}${qty}</div></article>`;
 }
 
 // v22 — Tradução e classificação das cartas -----------------------------------
@@ -759,7 +758,7 @@ function renderGroupedCollection(items){
     for(let i=0;i<3;i++){if(ka[i]!==kb[i])return ka[i]-kb[i]}
     return 0;
   });
-  return `<div class="card-grid">${ordered.map(c=>tile(c,true)).join("")}</div>`;
+  return `<div class="card-grid">${ordered.map(c=>tile(c)).join("")}</div>`;
 }
 // Busca em segundo plano os dados que faltam (cartas antigas, sem classificação).
 const backfillTried=new Set();let backfillRunning=false;
@@ -887,8 +886,10 @@ function openItemDetails(item){
   <div id="details-body">${detailsHtml}</div>
   <section class="myp-quote-box hidden" id="details-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Toque em “Buscar cotação” para consultar.</div><div id="myp-price-results"></div><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
   <div class="myp-quote-box hidden" id="details-edit-box"><div class="myp-quote-heading"><strong>Editar carta</strong></div><div class="dialog-fields"><label>Quantidade<input id="details-edit-qty" type="number" min="0" value="${Number(item.quantity)||1}"></label><label>Conservação<select id="details-edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}"${c===(item.condition||"NM")?" selected":""}>${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label><label>Preço manual (R$, opcional — em branco mantém o atual)<input id="details-edit-manual" inputmode="decimal" placeholder="ex.: 12,50"></label></div><div class="dialog-actions"><button class="secondary-btn" id="details-edit-cancel" type="button">Cancelar</button><button class="primary-btn" id="details-edit-save" type="button">Salvar alterações</button></div></div>
-  <div class="dialog-actions details-actions"><button class="secondary-btn" id="details-quote" type="button">Buscar cotação</button><button class="secondary-btn" id="details-edit" type="button">Editar</button><button class="secondary-btn danger-btn" id="details-remove" type="button">Remover carta</button><button class="primary-btn" id="close-details" type="button">Fechar</button></div>`;
+  <div class="dialog-actions details-actions"><button class="secondary-btn danger-btn" id="details-remove" type="button">Remover carta</button><button class="secondary-btn" id="details-edit" type="button">Editar</button><button class="secondary-btn" id="details-quote" type="button">Buscar cotação</button><button class="primary-btn" id="close-details" type="button">Fechar</button></div>`;
   const dlg=$("card-dialog");
+  // v29: no celular a ficha abre como página em tela cheia (ver CSS).
+  dlg.classList.add("details-page");
   if(dlg.open)dlg.close();
   dlg.showModal();
   $("close-details").onclick=()=>dlg.close();
@@ -1082,13 +1083,9 @@ function setQuantity(key,value){
   saveCollection();
 }
 $("collection-grid").addEventListener("click",e=>{
-  const b=e.target.closest("[data-qty]");
-  if(b){
-    const box=b.closest(".qty-editor"),item=collection.find(c=>itemKey(c)===box.dataset.key);if(!item)return;
-    setQuantity(box.dataset.key,(Number(item.quantity)||1)+Number(b.dataset.qty));
-    return;
-  }
   // v15: qualquer parte do tile (imagem incluída) abre a ficha da carta.
+  // v29: o tile não tem mais editor de quantidade — ele saiu do tile e a
+  // quantidade passou a ser editada só na ficha (botão Editar).
   if(e.target.closest("a,button,input,select"))return;
   const tileEl=e.target.closest(".card-tile");if(!tileEl)return;
   const item=collection.find(c=>itemKey(c)===tileEl.dataset.key);if(item)openItemDetails(item);
@@ -1104,9 +1101,6 @@ $("recent-grid").addEventListener("click",e=>{
   if(e.target.closest("a,button,input,select"))return;
   const tileEl=e.target.closest(".card-tile");if(!tileEl)return;
   const item=collection.find(c=>itemKey(c)===tileEl.dataset.key);if(item)openItemDetails(item);
-});
-$("collection-grid").addEventListener("change",e=>{
-  const inp=e.target.closest(".qty-editor input");if(inp)setQuantity(inp.closest(".qty-editor").dataset.key,inp.value);
 });
 $("collection-search").addEventListener("input",renderCollection);
 $("collection-filter").addEventListener("change",renderCollection);
@@ -1481,6 +1475,9 @@ function openAddDialog(card){
   ${formatCardDetailsHtml(cardDetails)}
   <section class="myp-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Consultando preços disponíveis…</div><button type="button" class="secondary-btn myp-search-btn" id="myp-search">Buscar cotação por nome e número</button><div id="myp-price-results"></div><label class="myp-manual">Ou informe o preço manualmente (R$)<input id="edit-manual-price" inputmode="decimal" placeholder="ex.: 12,50"></label><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
   <div class="dialog-actions"><button class="secondary-btn" id="cancel-add">Cancelar</button><button class="primary-btn" id="confirm-add">Adicionar à coleção</button></div>`;
+  // v29: a confirmação de leitura continua como modal — a tela cheia no
+  // celular é só para a ficha de informações (details-page).
+  $("card-dialog").classList.remove("details-page");
   $("card-dialog").showModal();
   $("cancel-add").onclick=()=>$("card-dialog").close();
   $("confirm-add").onclick=()=>{

@@ -126,10 +126,13 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 .search-input,.select-input{background:#ffffff;border:1px solid #d1d5db;color:#111827;border-radius:10px;padding:10px 12px;font-size:12px;outline:none}
 .search-input{width:min(250px,30vw)}
 .select-input{min-width:135px}
-.card-tile{background:var(--panel);border:1px solid var(--line);border-radius:15px;overflow:hidden;transition:transform .15s,border-color .15s;display:flex;flex-direction:column}
+.card-tile{background:var(--panel);border:1px solid var(--line);border-radius:15px;overflow:hidden;transition:transform .15s,border-color .15s;display:flex;flex-direction:column;cursor:pointer}
 .card-tile:hover{transform:translateY(-3px);border-color:#cbd5e1}
-.tile-image{height:230px;flex:0 0 auto;overflow:hidden;min-height:0;background:linear-gradient(145deg,#f7f8fa,#eef0f3);display:grid;place-items:center;padding:10px}
-.tile-image img{display:block;height:100%;max-height:100%;width:auto;max-width:100%;object-fit:contain;filter:drop-shadow(0 8px 9px #00000022);cursor:zoom-in;min-height:0}
+/* v29: o tile é praticamente só a imagem da carta — a altura vem da
+   proporção da carta (600/825), sem texto embaixo. */
+.tile-image{position:relative;height:auto;aspect-ratio:600/825;overflow:hidden;background:#f7f8fa;display:block;padding:0}
+.tile-image img{display:block;width:100%;height:100%;object-fit:contain;cursor:pointer}
+.tile-qty-badge{position:absolute;right:8px;bottom:8px;background:#111827d9;color:#ffffff;font-size:11px;font-weight:700;padding:4px 8px;border-radius:999px;pointer-events:none}
 .tile-no-image{font-size:38px;color:#9ca3af}
 .tile-info{padding:12px;flex:1 1 auto;position:relative;z-index:1;background:#ffffff;min-width:0}
 .tile-info strong{font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -195,7 +198,7 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
   .section-heading h3{font-size:15px}
   .section-heading p{font-size:11px}
   .card-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
-  .tile-image{height:195px}
+  .tile-image{height:auto}
   .tile-info{padding:9px 10px}
   .tile-info strong{font-size:12px}
   .tile-meta{min-height:24px}
@@ -326,8 +329,8 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 /* v12: previews maiores, painel Admin e zoom da carta */
 .card-grid{grid-template-columns:repeat(auto-fill,minmax(185px,1fr))}
 .compact-grid{grid-template-columns:repeat(auto-fill,minmax(185px,1fr))}
-.tile-image{height:230px}
-.tile-image img{cursor:zoom-in}
+.tile-image{height:auto}
+.tile-image img{cursor:pointer}
 .candidate img{width:100px;height:140px;cursor:zoom-in}
 .candidate-noimg{width:100px;height:140px}
 .dialog-card img{width:170px;max-height:240px;cursor:zoom-in}
@@ -350,7 +353,7 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 .sync-conflict{margin-top:14px;padding:13px;background:#fffbeb;border:1px solid #f0d48a;border-radius:12px}
 .sync-conflict p{margin:0 0 4px}
 @media(max-width:680px){
-  .tile-image{height:195px}
+  .tile-image{height:auto}
   .dialog-card{flex-direction:column}
   .dialog-card img{width:160px;max-height:230px;margin:0 auto}
   .mobile-nav{grid-template-columns:repeat(5,1fr)}
@@ -434,3 +437,11 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
    (ex, V, GX, Tera) continua existindo. */
 .classify-status:empty{display:none}
 .tile-mech{display:inline-block;padding:1px 6px;border-radius:999px;background:#fde68a;color:#78350f;font-size:10px;font-weight:800;margin-right:4px}
+
+/* v29: no celular, a ficha da carta (details-page) abre como página em tela
+   cheia, com fundo branco — em vez de um modal centralizado. A confirmação
+   de leitura (sem a classe) continua como modal. */
+@media(max-width:680px){
+  #card-dialog.details-page{width:100%;max-width:none;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0;padding:16px 16px max(20px,env(safe-area-inset-bottom));overflow-y:auto}
+  #card-dialog.details-page::backdrop{background:#ffffff}
+}
