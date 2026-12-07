@@ -970,20 +970,68 @@ function renderRecent(){
   $("recent-grid").innerHTML=items.length?items.map(tile).join(""):`<div class="empty-state"><div class="empty-icon">▧</div><strong>Sua coleção começa aqui</strong><span>Leia sua primeira carta para adicioná-la.</span><button class="primary-btn" data-page="scanner">Abrir leitor</button></div>`;
   $("recent-grid").querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
 }
+// v25: monta as opções do filtro da Coleção conforme o que existe
+// cadastrado. "Padrão" aparece sempre e é a primeira opção. Cada filtro
+// de tipo/estágio/mecânica só entra na lista quando há pelo menos uma
+// carta Pokémon cadastrada que se encaixa nele; quando a última carta
+// daquele filtro sai da coleção, a opção some. Se o filtro selecionado
+// deixar de existir, volta para "Padrão".
+function renderCollectionFilter(){
+  const sel=$("collection-filter");if(!sel)return;
+  const prev=sel.value||"default";
+  const hasType={},hasSub={};
+  for(const c of collection){
+    const k=classifyCard(c);
+    if(!k||k.kind!=="pokemon")continue;
+    hasType[k.type]=true;
+    // O estágio do filtro é o estágio REAL da carta (details.stage), não
+    // o "sub" da classificação: uma carta Estágio 2 com mecânica especial
+    // (ex, V, VMAX...) aparece tanto em "Estágio 2" quanto em "Mecânicas
+    // Especiais". O "sub" da classificação dá prioridade à mecânica e
+    // esconderia a carta do filtro de estágio.
+    if(k.sub==="special")hasSub.special=true;
+    const st=nkey(c.details?.stage).replace(/-/g,"");
+    if(st==="basic"||st==="baby"||st==="restored")hasSub.basic=true;
+    else if(st==="stage1")hasSub.stage1=true;
+    else if(st==="stage2")hasSub.stage2=true;
+  }
+  const defs=[["default","Padrão"],
+    ...TYPE_GROUPS.map(g=>[g.key,g.label]),
+    ["basic","Básicos"],["stage1","Estágio 1"],["stage2","Estágio 2"],["special","Mecânicas Especiais"]];
+  const avail=defs.filter(([v])=>v==="default"||hasType[v]||hasSub[v]);
+  sel.innerHTML=avail.map(([v,l])=>`<option value="${escapeAttr(v)}">${escapeHtml(l)}</option>`).join("");
+  sel.value=avail.some(([v])=>v===prev)?prev:"default";
+}
 function renderCollection(){
   const q=($("collection-search")?.value||"").toLocaleLowerCase("pt-BR");
   let items=collection.filter(c=>`${c.name} ${c.setName||""} ${c.localId||""}`.toLocaleLowerCase("pt-BR").includes(q));
-  // v24: o seletor da Coleção agora é um FILTRO, não uma ordenação. "Padrão"
-  // (sempre a primeira opção) mostra todas as cartas na organização atual
+  // v25: o seletor da Coleção é um FILTRO dinâmico. "Padrão" (sempre a
+  // primeira opção) mostra todas as cartas na organização atual
   // (hierarquia da v23, sem ordenar por data ou por nome). Depois vêm os
-  // filtros do tipo Energia. A ordenação em si continua em
+  // filtros de cartas Pokémon — por tipo (Planta, Fogo, Água, Raios,
+  // Psíquico, Lutador, Escuridão, Metálico, Dragão, Incolor), por estágio
+  // (Básicos, Estágio 1 e Estágio 2, todos os tipos) e Mecânicas
+  // Especiais (todos os tipos). Cada filtro só aparece quando há pelo
+  // menos uma carta cadastrada que se encaixa nele (ver
+  // renderCollectionFilter). A ordenação em si continua em
   // renderGroupedCollection (hierarchyKey).
+  renderCollectionFilter();
   const mode=$("collection-filter")?.value||"default";
   if(mode!=="default"){
-    const isEnergy=(c,sub)=>{const k=classifyCard(c);return !!k&&k.kind==="energy"&&(sub?k.sub===sub:true)};
-    if(mode==="energy")items=items.filter(c=>isEnergy(c));
-    else if(mode==="energy-basic")items=items.filter(c=>isEnergy(c,"basic"));
-    else if(mode==="energy-special")items=items.filter(c=>isEnergy(c,"special"));
+    const match=c=>{
+      const k=classifyCard(c);
+      if(!k||k.kind!=="pokemon")return false;
+      // Estágio pelo estágio real da carta (ver renderCollectionFilter):
+      // uma Estágio 2 ex aparece em "Estágio 2" e em "Mecânicas Especiais".
+      if(mode==="basic"||mode==="stage1"||mode==="stage2"){
+        const st=nkey(c.details?.stage).replace(/-/g,"");
+        if(mode==="basic")return st==="basic"||st==="baby"||st==="restored";
+        return st===mode;
+      }
+      if(mode==="special")return k.sub==="special";
+      return k.type===mode;
+    };
+    items=items.filter(match);
   }
   $("collection-grid").className="";
   $("collection-grid").innerHTML=items.length?renderGroupedCollection(items):`<div class="empty-state"><div class="empty-icon">▧</div><strong>${collection.length?"Nenhum resultado":"Nenhuma carta por enquanto"}</strong><span>${collection.length?"Ajuste a busca ou o filtro.":"Use o leitor para começar seu inventário."}</span></div>`;
