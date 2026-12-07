@@ -123,7 +123,7 @@ function exportCollection(){
 const $ = (id) => document.getElementById(id);
 const money = (value) => value == null || value === "" ? "—" : Number(value).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 function loadCollection(){try{return JSON.parse(localStorage.getItem(DB_KEY)||"[]")}catch{return []}}
-function saveCollection(){localStorage.setItem(DB_KEY,JSON.stringify(collection));if(!window.__pokesyncApplying){try{localStorage.setItem(LOCAL_DIRTY_KEY,String(Date.now()))}catch{}}renderAll()}
+function saveCollection(){localStorage.setItem(DB_KEY,JSON.stringify(collection));if(!window.__pokesyncApplying){try{localStorage.setItem(LOCAL_DIRTY_KEY,String(Date.now()))}catch{};scheduleAutoSync()}renderAll()}
 function showToast(message){const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2600)}
 function readMypUsage(){try{return JSON.parse(localStorage.getItem(MYP_USAGE_KEY)||"[]").filter(t=>Number.isFinite(t)&&Date.now()-t<MYP_WINDOW_MS)}catch{return []}}
 function updateMypCounter(){
@@ -843,7 +843,7 @@ function mergeCollections(localList,remoteList){
   (localList||[]).forEach(put);(remoteList||[]).forEach(put);
   return [...map.values()];
 }
-function applyRemoteSync(remoteData,mode){
+function applyRemoteSync(remoteData,mode,opts={}){
   backupLocalCollection();
   if(mode==="merge")collection=mergeCollections(collection,Array.isArray(remoteData.collection)?remoteData.collection:[]);
   else collection=(Array.isArray(remoteData.collection)?remoteData.collection:[]).map(c=>({...c,quantity:Math.max(1,Number(c.quantity)||1)}));
@@ -856,7 +856,7 @@ function applyRemoteSync(remoteData,mode){
   hideSyncConflict();
   hideLocalOnlyBanner();hideRemoteBanner();
   renderSyncInfo();
-  showToast(mode==="merge"?"Coleções mescladas: quantidades somadas.":"Coleção substituída pela versão do GitHub.");
+  showToast(opts.toast||(mode==="merge"?"Coleções mescladas: quantidades somadas.":"Coleção substituída pela versão do GitHub."));
 }
 let pendingRemote=null;
 function showSyncConflict(remoteData,remoteUpdatedMs){
@@ -868,6 +868,18 @@ function showSyncConflict(remoteData,remoteUpdatedMs){
   if(dlg&&typeof dlg.showModal==="function"&&!dlg.open)dlg.showModal();
 }
 function hideSyncConflict(){pendingRemote=null;const dlg=$("sync-conflict-dialog");if(dlg&&dlg.open)dlg.close()}
+// v14: PUT do arquivo de sincronização (usado pelo envio manual e pelo automático).
+async function putRemoteCollection(s,token,existing){
+  const payload=syncPayload();
+  const body={message:"PokéColeção: sincronizar coleção",content:encodeBase64(JSON.stringify(payload,null,2)),branch:s.branch};
+  if(existing&&existing.sha)body.sha=existing.sha;
+  const r=await fetch(`https://api.github.com/repos/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.repo)}/contents/${ghContentsPath(s)}`,{method:"PUT",headers:{...ghHeaders(token),"Content-Type":"application/json"},body:JSON.stringify(body)});
+  if(!r.ok)throw await ghErrorFromResponse(r);
+  const meta=getSyncMeta();const now=Date.now();
+  saveSyncMeta({...meta,lastSyncAt:now,lastUpAt:now,lastRemoteUpdatedAt:payload.updatedAt});
+  try{localStorage.removeItem(LOCAL_DIRTY_KEY)}catch{}
+  return payload;
+}
 async function uploadCollectionToGitHub(force=false){
   const status=$("gh-status");
   const setStatus=t=>{if(status)status.textContent=t};
@@ -889,14 +901,8 @@ async function uploadCollectionToGitHub(force=false){
         return;
       }
     }
-    const payload=syncPayload();
-    const body={message:"PokéColeção: sincronizar coleção",content:encodeBase64(JSON.stringify(payload,null,2)),branch:s.branch};
-    if(existing&&existing.sha)body.sha=existing.sha;
-    const r=await fetch(`https://api.github.com/repos/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.repo)}/contents/${ghContentsPath(s)}`,{method:"PUT",headers:{...ghHeaders(token),"Content-Type":"application/json"},body:JSON.stringify(body)});
-    if(!r.ok)throw await ghErrorFromResponse(r);
-    const meta=getSyncMeta();const now=Date.now();
-    saveSyncMeta({...meta,lastSyncAt:now,lastUpAt:now,lastRemoteUpdatedAt:payload.updatedAt});
-    try{localStorage.removeItem(LOCAL_DIRTY_KEY)}catch{}
+    const payload=await putRemoteCollection(s,token,existing);
+    const now=Date.now();
     renderSyncInfo();
     hideLocalOnlyBanner();hideRemoteBanner();
     setStatus(`Enviado em ${fmtDateTime(now)} — ${collection.length} ${collection.length===1?"carta":"cartas"} no arquivo ${s.path}.`);
@@ -967,6 +973,127 @@ function localHasUnsentChanges(){
   const dirtyAt=Number(localStorage.getItem(LOCAL_DIRTY_KEY)||0);
   return dirtyAt>(meta.lastSyncAt||0)||(!meta.lastSyncAt&&collection.length>0);
 }
+// ==================== v14: sincronização automática ====================
+// Regra central: toda alteração na coleção passa por saveCollection(), que
+// agenda um envio com debounce de ~3 s. Ao abrir o app, ao voltar para a
+// aba, ao voltar a internet e a cada 5 minutos, o app verifica o GitHub e
+// aplica a regra da versão mais nova. Se os dois lados mudaram, mescla
+// (mergeCollections) em vez de travar num diálogo de conflito.
+const AUTO_SYNC_KEY="pokecolecao.sync.auto.v1";
+const AUTO_SYNC_DEBOUNCE_MS=3000;
+const AUTO_SYNC_INTERVAL_MS=5*60*1000;
+let autoSyncTimer=null;
+let syncInProgress=false;
+let autoSyncAuthDisabled=false;
+let autoSyncAuthToastShown=false;
+function isAutoSyncEnabled(){try{const v=localStorage.getItem(AUTO_SYNC_KEY);return v===null?true:v==="1"}catch{return true}}
+function setAutoSyncEnabled(on){try{localStorage.setItem(AUTO_SYNC_KEY,on?"1":"0")}catch{}}
+function fmtTime(v){if(!v)return "—";const d=new Date(v);if(Number.isNaN(d.getTime()))return "—";return d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}
+// Linha discreta de status (reaproveita o antigo aviso "só neste aparelho").
+function setSyncStatusLine(t){const s=$("sync-status-text");if(s)s.textContent=t;const b=$("local-only-banner");if(b)b.classList.remove("hidden")}
+function setAutoSyncStatusLine(t){const el=$("auto-sync-status");if(el)el.textContent=t}
+function scheduleAutoSync(){
+  if(!isAutoSyncEnabled()||!isGhConfigured())return;
+  if(window.__pokesyncApplying)return;
+  setSyncStatusLine("Sincronizando…");
+  clearTimeout(autoSyncTimer);
+  autoSyncTimer=setTimeout(()=>autoSync("change"),AUTO_SYNC_DEBOUNCE_MS);
+}
+function renderAutoSyncStatus(){
+  const el=$("auto-sync-status");if(!el)return;
+  const meta=getSyncMeta();
+  const on=isAutoSyncEnabled();
+  const dir={up:"envio",down:"download",merge:"mesclagem",ok:"verificação"}[meta.lastAutoDir]||"";
+  const last=meta.lastAutoAt?`Última sincronização automática: ${fmtDateTime(meta.lastAutoAt)}${dir?` (${dir})`:""} · ${collection.length} ${collection.length===1?"carta":"cartas"}.`:"Ainda não houve sincronização automática neste aparelho.";
+  const err=meta.lastAutoError?` Último erro: ${meta.lastAutoError}`:"";
+  el.textContent=`Sincronização automática: ${on?"ligada":"desligada — use os botões manuais abaixo"}. ${last}${err}`;
+}
+async function autoSync(reason){
+  if(syncInProgress||autoSyncAuthDisabled)return false;
+  if(!isAutoSyncEnabled()||!isGhConfigured())return false;
+  if(typeof navigator!=="undefined"&&navigator.onLine===false){setAutoSyncStatusLine("Sem internet — a sincronização automática tenta de novo quando a conexão voltar.");return false}
+  let cfg;try{cfg=requireGhConfig()}catch{return false}
+  const {s,token}=cfg;
+  syncInProgress=true;
+  setSyncStatusLine("Sincronizando…");
+  try{
+    const remote=await getRemoteSync(s,token);
+    const meta=getSyncMeta();
+    const now=Date.now();
+    // Nenhum arquivo no GitHub ainda: primeiro envio (se houver cartas).
+    if(!remote){
+      if(!collection.length)return true;
+      await putRemoteCollection(s,token,null);
+      saveSyncMeta({...getSyncMeta(),lastAutoAt:now,lastAutoDir:"up",lastAutoError:""});
+      setSyncStatusLine(`Sincronizado às ${fmtTime(now)} · ${collection.length} ${collection.length===1?"carta":"cartas"}`);
+      showToast(`Sincronizado automaticamente: ${collection.length} ${collection.length===1?"carta":"cartas"}.`);
+      renderSyncInfo();return true;
+    }
+    const remoteData=remote.data;
+    if(!remoteData||!Array.isArray(remoteData.collection))return true;
+    const remoteUpdatedMs=Date.parse(remoteData.updatedAt||"")||0;
+    const remoteNewer=remoteUpdatedMs>(meta.lastSyncAt||0);
+    const localChanged=localHasUnsentChanges();
+    if(remoteNewer&&localChanged){
+      // Os dois lados mudaram: mescla e envia o resultado (nunca apaga).
+      backupLocalCollection();
+      collection=mergeCollections(collection,remoteData.collection);
+      window.__pokesyncApplying=true;
+      try{saveCollection()}finally{window.__pokesyncApplying=false}
+      await putRemoteCollection(s,token,remote);
+      saveSyncMeta({...getSyncMeta(),lastAutoAt:now,lastAutoDir:"merge",lastAutoError:""});
+      setSyncStatusLine(`Sincronizado às ${fmtTime(now)} · ${collection.length} ${collection.length===1?"carta":"cartas"} (mesclado)`);
+      showToast(`Sincronizado automaticamente: ${collection.length} ${collection.length===1?"carta":"cartas"} (mesclado).`);
+      renderSyncInfo();return true;
+    }
+    if(remoteNewer){
+      applyRemoteSync(remoteData,"remote",{toast:`Coleção atualizada do GitHub: ${remoteData.collection.length} ${remoteData.collection.length===1?"carta":"cartas"}.`});
+      saveSyncMeta({...getSyncMeta(),lastAutoAt:now,lastAutoDir:"down",lastAutoError:""});
+      setSyncStatusLine(`Sincronizado às ${fmtTime(now)} · ${collection.length} ${collection.length===1?"carta":"cartas"}`);
+      renderSyncInfo();return true;
+    }
+    if(localChanged){
+      await putRemoteCollection(s,token,remote);
+      saveSyncMeta({...getSyncMeta(),lastAutoAt:now,lastAutoDir:"up",lastAutoError:""});
+      setSyncStatusLine(`Sincronizado às ${fmtTime(now)} · ${collection.length} ${collection.length===1?"carta":"cartas"}`);
+      showToast(`Sincronizado automaticamente: ${collection.length} ${collection.length===1?"carta":"cartas"}.`);
+      renderSyncInfo();return true;
+    }
+    saveSyncMeta({...getSyncMeta(),lastAutoAt:now,lastAutoDir:"ok",lastAutoError:""});
+    setSyncStatusLine(`Sincronizado às ${fmtTime(meta.lastSyncAt||now)} · ${collection.length} ${collection.length===1?"carta":"cartas"}`);
+    renderSyncInfo();return true;
+  }catch(err){
+    handleAutoSyncError(err);
+    return false;
+  }finally{syncInProgress=false;renderSyncInfo()}
+}
+function handleAutoSyncError(err){
+  const msg=err instanceof TypeError?"Sem internet ou rede indisponível. Confira a conexão e tente de novo.":(err.message||"Falha ao sincronizar.");
+  const isAuth=/401|403/.test(msg);
+  const meta=getSyncMeta();
+  saveSyncMeta({...meta,lastAutoError:msg});
+  if(isAuth){
+    // Token inválido/sem permissão: desliga a tentativa automática até a
+    // próxima abertura do app — não fica tentando sem parar.
+    autoSyncAuthDisabled=true;
+    setSyncStatusLine("Sincronização automática pausada: "+msg);
+    if(!autoSyncAuthToastShown){autoSyncAuthToastShown=true;showToast("Sincronização automática pausada: "+msg+" Confira o token em Administração.")}
+  }else{
+    setSyncStatusLine("Sincronização automática: "+msg);
+  }
+  renderSyncInfo();
+}
+function initAutoSync(){
+  // Verificações automáticas: ao abrir, ao voltar para a aba, ao voltar a
+  // internet e a cada 5 minutos com o app aberto. Tudo com as travas do
+  // autoSync (sem config = desligado, offline = aguarda, erro de
+  // autenticação = pausa até a próxima abertura).
+  autoSync("open");
+  setInterval(()=>{if(!document.hidden)autoSync("interval")},AUTO_SYNC_INTERVAL_MS);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)autoSync("visible")});
+  window.addEventListener("online",()=>autoSync("online"));
+}
+
 // --- Aviso de versão mais recente (só avisa, nunca substitui nada sozinho) ---
 let pendingRemoteMeta=null;
 function showRemoteBanner(remoteData,remoteUpdatedMs){
@@ -980,22 +1107,15 @@ function showRemoteBanner(remoteData,remoteUpdatedMs){
   });
 }
 function hideRemoteBanner(){["sync-banner-home","sync-banner-collection"].forEach(id=>$(id)?.classList.add("hidden"));pendingRemoteMeta=null}
-async function checkRemoteOnOpen(){
-  // v13: ao abrir o app, verifica em segundo plano se o GitHub tem algo
-  // mais recente. Só mostra o aviso — nunca baixa nem substitui sozinho.
-  if(!isGhConfigured())return;
-  try{
-    const s=loadGhSettings(),token=getGhToken();
-    const remote=await getRemoteSync(s,token);
-    if(!remote||!remote.data)return;
-    const meta=getSyncMeta();
-    const remoteUpdatedMs=Date.parse(remote.data.updatedAt||"")||0;
-    if(remoteUpdatedMs>(meta.lastSyncAt||0))showRemoteBanner(remote.data,remoteUpdatedMs);
-  }catch{/* sem internet ou erro de rede: não bloqueia a abertura do app */}
-}
+// v14: checkRemoteOnOpen foi substituído por initAutoSync() — ao abrir o
+// app, a verificação já aplica a regra da versão mais nova (baixa, envia
+// ou mescla), em vez de só mostrar o aviso. O banner de "versão mais
+// recente" continua existindo como reserva para os botões manuais.
 // --- Aviso "só neste aparelho" depois de adicionar uma carta ---
-function showLocalOnlyBanner(){const b=$("local-only-banner");if(b)b.classList.remove("hidden")}
-function hideLocalOnlyBanner(){const b=$("local-only-banner");if(b)b.classList.add("hidden")}
+// v14: o aviso "só neste aparelho" virou uma linha discreta de status —
+// a sincronização agora é automática, não há mais ação manual a pedir.
+function showLocalOnlyBanner(){setSyncStatusLine("Sincronizando…")}
+function hideLocalOnlyBanner(){/* a linha de status fica visível; não esconde */}
 // --- Sincronizar agora (fluxo inteligente, nunca sobrescreve em silêncio) ---
 async function smartSync(){
   const status=$("gh-status");
@@ -1111,6 +1231,7 @@ async function importBackup(file){
   refreshAdminFields();
   const st=$("backup-status");if(st)st.textContent=`Backup importado: ${collection.length} cartas restauradas.`;
   showToast("Backup importado.");
+  scheduleAutoSync();
 }
 
 // --- Admin: carregar, salvar e exibir ---
@@ -1127,14 +1248,17 @@ function refreshAdminFields(){
   renderSyncInfo();
   const ps=$("proxy-status");
   if(ps)ps.textContent=getProxyUrl()?`Proxy ativo: ${getProxyUrl()} — a cotação ao vivo passa pelo Worker (sem token, 10 consultas/min, cache de 5 min por carta).`:"Proxy não configurado — a cotação ao vivo tenta o MYP direto e pode falhar por CORS/403. O GitHub Actions continua como reserva.";
+  const at=$("auto-sync-toggle");if(at)at.checked=isAutoSyncEnabled();
+  renderAutoSyncStatus();
 }
 function renderSyncInfo(){
   const el=$("sync-info");if(!el)return;
   const meta=getSyncMeta();
   const up=meta.lastUpAt?`Último envio: ${fmtDateTime(meta.lastUpAt)}`:"Nunca enviado.";
   const down=meta.lastDownAt?`Último download: ${fmtDateTime(meta.lastDownAt)}`:"Nunca baixado.";
-  el.textContent=`Sincronização manual — nada é enviado sozinho. ${up} ${down}`;
+  el.textContent=`Sincronização automática ${isAutoSyncEnabled()?"ligada":"desligada"} — as alterações são enviadas sozinhas. ${up} ${down}`;
   renderSyncDiag();
+  renderAutoSyncStatus();
 }
 function bindPasswordToggle(inputId,btnId){
   const input=$(inputId),btn=$(btnId);
@@ -1162,7 +1286,10 @@ function initAdmin(){
     setGhToken($("gh-token")?.value||"");
     refreshAdminFields();
     showToast("Configurações do GitHub salvas neste aparelho.");
+    autoSync("config");
   });
+  const autoT=$("auto-sync-toggle");
+  if(autoT){autoT.addEventListener("change",()=>{setAutoSyncEnabled(autoT.checked);refreshAdminFields();showToast(autoT.checked?"Sincronização automática ligada.":"Sincronização automática desligada — use os botões manuais.");if(autoT.checked)autoSync("toggle")})}
   $("admin-gh-test")?.addEventListener("click",testGhConnection);
   $("admin-gh-upload")?.addEventListener("click",uploadCollectionToGitHub);
   $("admin-gh-download")?.addEventListener("click",downloadCollectionFromGitHub);
@@ -1229,6 +1356,6 @@ updateMypCounter();
 loadGhPrices().then(()=>applyGhPricesToCollection()).catch(()=>{});
 $("export-collection")?.addEventListener("click",exportCollection);
 initAdmin();
-checkRemoteOnOpen();
+initAutoSync();
 mypTicker=setInterval(updateMypCounter,500);
 if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
