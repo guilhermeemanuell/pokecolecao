@@ -590,6 +590,10 @@ function navigate(page){
   const titles={collection:"Minha coleção",scanner:"Leitor de cartas",value:"Valorização",admin:"Administração"};
   $("page-title").textContent=titles[page]||"PokéColeção";
   if(page!=="scanner") stopCamera();
+  // v36: entrar no Leitor já abre a câmera sozinha (se a permissão já foi
+  // dada, abre direto; se o navegador bloquear sem toque, o botão "Abrir
+  // câmera" continua lá e, depois de permitir uma vez, passa a abrir sozinho).
+  else if(!cameraStream) startCamera();
   if(page==="collection") renderCollection();
   if(page==="value") renderValue();
   if(page==="admin") refreshAdminFields();
@@ -1191,11 +1195,18 @@ $("photo-upload").addEventListener("change",async e=>{
 // seguindo a posição e a inclinação dela: amarela enquanto acompanha, verde
 // quando trava (estável). Sem carta na tela, fica a moldura fixa de antes.
 // Se o OpenCV não carregar (offline, por exemplo), o leitor continua igual.
+const OPENCV_URLS=["https://docs.opencv.org/4.10.0/opencv.js","https://docs.opencv.org/4.8.0/opencv.js"];
 async function loadOpenCv(){
   if(cvReady||cvLoading||cvFailed)return;
   cvLoading=true;
   try{
-    if(!window.cv)await loadScript("https://docs.opencv.org/4.10.0/opencv.js");
+    // v36: tenta baixar de novo se o primeiro endereço falhar (o arquivo tem
+    // ~8 MB e, no celular, a primeira tentativa pode falhar).
+    let loaded=false;
+    for(const url of OPENCV_URLS){
+      try{await loadScript(url);loaded=true;break}catch{/* tenta o próximo */}
+    }
+    if(!loaded)throw new Error("Falha ao baixar o OpenCV.");
     if(!(window.cv&&window.cv.Mat)){
       await new Promise((resolve,reject)=>{
         const timer=setTimeout(()=>reject(new Error("Tempo esgotado ao carregar o OpenCV.")),25000);
@@ -1204,10 +1215,9 @@ async function loadOpenCv(){
     }
     cvReady=!!(window.cv&&window.cv.Mat);
     if(!cvReady)cvFailed=true;
-  }catch{
-    cvFailed=true;
-    showToast("A borda adaptativa não carregou — o leitor continua com a moldura fixa.");
-  }finally{cvLoading=false}
+  }catch{cvFailed=true}
+  finally{cvLoading=false}
+  if(cvFailed)showToast("A borda adaptativa não carregou — o leitor continua com a moldura fixa.");
 }
 function startOverlayDetection(){
   stopOverlayDetection();
@@ -1252,13 +1262,17 @@ function detectCardQuad(){
     cv.GaussianBlur(gray,blur,new cv.Size(5,5),0);
     cv.Canny(blur,edges,50,150);
     contours=new cv.MatVector();hierarchy=new cv.Mat();
-    cv.findContours(edges,contours,hierarchy,cv.RETR_EXTERNAL,cv.CHAIN_APPROX_SIMPLE);
+    // v36: RETR_LIST também acha os contornos internos (a borda interna da
+    // carta costuma ser mais limpa que a externa numa mesa cheia de coisas) e
+    // os limites ficaram mais frouxos (área mínima 6%, proporção 0,40–1,25,
+    // lado mínimo 60 px) para a carta ser encontrada mesmo mais longe.
+    cv.findContours(edges,contours,hierarchy,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE);
     const frameArea=SW*SH;
     let bestArea=0;
     for(let i=0;i<contours.size();i++){
       const c=contours.get(i);
       const area=cv.contourArea(c);
-      if(area<frameArea*0.10||area>frameArea*0.95||area<=bestArea)continue;
+      if(area<frameArea*0.06||area>frameArea*0.95||area<=bestArea)continue;
       const peri=cv.arcLength(c,true);
       const ap=new cv.Mat();
       cv.approxPolyDP(c,ap,0.02*peri,true);
@@ -1271,7 +1285,7 @@ function detectCardQuad(){
         const leftH=Math.hypot(ordered[3].x-ordered[0].x,ordered[3].y-ordered[0].y);
         const rightH=Math.hypot(ordered[2].x-ordered[1].x,ordered[2].y-ordered[1].y);
         const ratio=((topW+botW)/2)/Math.max(1,(leftH+rightH)/2);
-        if(ratio>=0.45&&ratio<=1.1){bestArea=area;quad=ordered}
+        if(ratio>=0.40&&ratio<=1.25&&(topW+botW)/2>60){bestArea=area;quad=ordered}
       }
       ap.delete();
     }
@@ -1427,49 +1441,48 @@ async function runLiveRecognition(){
   if(!liveRecognitionEnabled||scanBusy)return;
   scanBusy=true;
   try{
-    // v33: com a borda adaptativa ativa, o OCR só roda quando há uma carta
-    // enquadrada (quad detectado há pouco). Se a borda não detectar nada por
-    // mais de 8 s, volta ao recorte central fixo (para não travar o leitor
-    // quando o OpenCV não enxerga a carta).
-    const sinceQuad=Date.now()-lastQuadAt;
-    if(cvReady&&sinceQuad>1500&&sinceQuad<=8000){
-      $("recognition-status").textContent="Aponte a câmera para a carta — a borda vai acompanhar a carta.";
-    }else{
-      // v33: carta travada (borda verde) vai "desempenada" para o OCR;
-      // sem trava, usa o recorte central fixo de antes.
-      let frame=warpedCardCanvas();
-      if(!frame)frame=makeLiveFrame();
-      if(frame){
-        const worker=await getOcrWorker();
-        if(!liveRecognitionEnabled)return;
-        const base=drawSourceToCanvas(frame);
-        if(!base)return;
-        const {text}=await ocrTargeted(worker,base);
-        if(!liveRecognitionEnabled)return;
-        if(text.length>=5){
-          liveReadCount++;
-          // Confirma pelo NOME da carta no catálogo (e não pelo texto bruto, que muda a cada quadro por causa da arte).
-          const {selected}=await rankCandidates(text);
-          const best=selected.find(c=>c.exactName)||null;
-          const key=best?normalize(best.name):"";
-          const bestKey=best?`${best.id}|${best.lang||"pt-br"}`:"";
-          if(bestKey!==scanQueueBlockedKey)scanQueueBlockedKey="";
-          if(key&&key===stableLiveText){stableLiveCount++}else{stableLiveCount=key?1:0;stableLiveText=key}
-          if(stableLiveCount>=2){
-            // v33: scan contínuo — a carta entra na fila e a leitura continua,
-            // sem pausar. A lista de candidatos agora só aparece na leitura
-            // manual ("Identificar agora" / foto enviada).
-            if(best)await enqueueScannedCard(best);
-            stableLiveText="";stableLiveCount=0;
-          }else if(key){
-            $("recognition-status").textContent=`Possível carta: ${best.name} — confirmando a leitura…`;
-          }else{
-            $("recognition-status").textContent="Texto detectado, mas o nome da carta não foi reconhecido. Aproxime o topo da carta e evite reflexos.";
-          }
-        }else{
+    // v36: o OCR roda sempre, com ou sem borda travada. Antes ele ficava
+    // parado enquanto a borda não achava a carta — numa mesa cheia de coisas
+    // ou com a carta cortada na tela, a borda não achava nada e a leitura
+    // quase não acontecia. A borda continua como bônus: carta travada
+    // (borda verde) vai "desempenada" para o OCR; sem trava, usa o recorte
+    // central fixo de antes.
+    let frame=warpedCardCanvas();
+    if(!frame)frame=makeLiveFrame();
+    if(frame){
+      const worker=await getOcrWorker();
+      if(!liveRecognitionEnabled)return;
+      const base=drawSourceToCanvas(frame);
+      if(!base)return;
+      const {text}=await ocrTargeted(worker,base);
+      if(!liveRecognitionEnabled)return;
+      if(text.length>=5){
+        liveReadCount++;
+        // Confirma pelo NOME da carta no catálogo (e não pelo texto bruto, que muda a cada quadro por causa da arte).
+        const {selected}=await rankCandidates(text);
+        const best=selected.find(c=>c.exactName)||null;
+        const key=best?normalize(best.name):"";
+        const bestKey=best?`${best.id}|${best.lang||"pt-br"}`:"";
+        if(bestKey!==scanQueueBlockedKey)scanQueueBlockedKey="";
+        if(key&&key===stableLiveText){stableLiveCount++}else{stableLiveCount=key?1:0;stableLiveText=key}
+        if(stableLiveCount>=2){
+          // v33: scan contínuo — a carta entra na fila e a leitura continua,
+          // sem pausar. A lista de candidatos agora só aparece na leitura
+          // manual ("Identificar agora" / foto enviada).
+          if(best)await enqueueScannedCard(best);
           stableLiveText="";stableLiveCount=0;
-          $("recognition-status").textContent="Câmera ativa. Aproxime a carta e evite reflexos; procurando texto…";
+        }else if(key){
+          $("recognition-status").textContent=`Possível carta: ${best.name} — confirmando a leitura…`;
+        }else{
+          $("recognition-status").textContent="Texto detectado, mas o nome da carta não foi reconhecido. Aproxime o topo da carta e evite reflexos.";
         }
+      }else{
+        stableLiveText="";stableLiveCount=0;
+        // v36: se a borda não está achando a carta, avisa que ela precisa
+        // estar inteira dentro da tela — carta cortada não tem contorno fechado.
+        $("recognition-status").textContent=(cvReady&&Date.now()-lastQuadAt>1500)
+          ?"Câmera ativa. Deixe a carta inteira dentro da tela para a borda acompanhar; procurando texto…"
+          :"Câmera ativa. Aproxime a carta e evite reflexos; procurando texto…";
       }
     }
   }catch(err){
@@ -1502,6 +1515,9 @@ async function enqueueScannedCard(brief){
 }
 function renderScanQueue(){
   const list=$("scan-queue");if(!list)return;
+  // v36: com a fila cheia, o painel de reconhecimento esconde o aviso vazio
+  // ("Nenhuma carta identificada") para não cobrir a fila no celular.
+  $("recognition-panel")?.classList.toggle("queue-has-items",scanQueue.length>0);
   $("scan-queue-count").textContent=`${scanQueue.length} ${scanQueue.length===1?"carta":"cartas"}`;
   $("add-all-queued").disabled=!scanQueue.length;
   if(!scanQueue.length){list.innerHTML=`<div class="scan-queue-empty">Nenhuma carta escaneada ainda. Aponte a câmera para uma carta.</div>`;return}

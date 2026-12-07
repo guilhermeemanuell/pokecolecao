@@ -287,7 +287,11 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
   body.camera-fullscreen .camera-actions>*{min-height:42px;font-size:11px;padding:9px 6px}
   body.camera-fullscreen .camera-actions .upload-btn{display:none}
   body.camera-fullscreen .hint{display:none}
-  body.camera-fullscreen .recognition-panel{position:fixed;z-index:1002;left:10px;right:10px;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 104px);max-height:34dvh;overflow:auto;margin:0;padding:10px 12px;border:1px solid #58606b;border-radius:13px;background:#151a21ed;backdrop-filter:blur(12px);box-shadow:0 8px 35px #00000066}
+  /* v36: o painel de reconhecimento ficava flutuando em cima da fila de
+     escaneadas, cobrindo as cartas — agora ele fica no topo, sobre a faixa
+     preta acima do vídeo, e a fila fica livre embaixo. */
+  body.camera-fullscreen .recognition-panel{position:fixed;z-index:1002;left:10px;right:10px;top:calc(max(12px,env(safe-area-inset-top)) + 58px);bottom:auto;max-height:32dvh;overflow:auto;margin:0;padding:10px 12px;border:1px solid #58606b;border-radius:13px;background:#151a21ed;backdrop-filter:blur(12px);box-shadow:0 8px 35px #00000066}
+  body.camera-fullscreen .recognition-panel.queue-has-items .recognition-empty{display:none}
   body.camera-fullscreen .recognition-panel>.section-heading{display:none}
   body.camera-fullscreen .recognition-status{padding:7px;margin:0 0 6px;font-size:10px;background:#202630;color:#b8c1ce}
   body.camera-fullscreen .recognition-empty{min-height:35px;padding:5px;color:#9ba5b3}
