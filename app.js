@@ -467,7 +467,10 @@ async function handleCsvFile(file){
   }
   csvStatus("");
   if(!recognized.length){
-    openCsvDialog("Importar CSV",`<p class="hint">Nenhuma das ${rows.length} linhas foi reconhecida com segurança. Confira os nomes (devem ser iguais aos do catálogo) e tente de novo. A coleção em branco não impede a importação — basta nome + número.</p><ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(formatCardNumber(r)||"")}`:""}${r._reason?` — <em>${escapeHtml(r._reason)}</em>`:""}</li>`).join("")}</ul><div class="dialog-actions"><button class="primary-btn" id="csv-close" type="button">Fechar</button></div>`);
+    // v40: as linhas não reconhecidas ficam guardadas em Administração >
+    // Cartas não reconhecidas, para corrigir depois.
+    recordCsvUnrecognized(unrecognized);
+    openCsvDialog("Importar CSV",`<p class="hint">Nenhuma das ${rows.length} linhas foi reconhecida com segurança. Confira os nomes (devem ser iguais aos do catálogo) e tente de novo. A coleção em branco não impede a importação — basta nome + número.</p><p class="hint">As ${unrecognized.length} linhas não reconhecidas foram guardadas em <strong>Administração → Cartas não reconhecidas</strong>, onde dá para buscar manualmente ou adicionar cada uma à mão.</p><ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(formatCardNumber(r)||"")}`:""}${r._reason?` — <em>${escapeHtml(r._reason)}</em>`:""}</li>`).join("")}</ul><div class="dialog-actions"><button class="primary-btn" id="csv-close" type="button">Fechar</button></div>`);
     $("csv-close").onclick=()=>$("csv-dialog").close();return;
   }
   const overLimit=rows.length>100;
@@ -481,6 +484,9 @@ async function handleCsvFile(file){
   $("csv-confirm").onclick=async()=>{$("csv-dialog").close();await runCsvImport(recognized,unrecognized,rows.length)};
 }
 async function runCsvImport(recognized,unrecognized,totalRows){
+  // v40: as linhas não reconhecidas ficam guardadas em Administração >
+  // Cartas não reconhecidas, para corrigir depois.
+  recordCsvUnrecognized(unrecognized);
   const ghCache=await loadGhPrices().catch(()=>null);
   let newCount=0,mergedCount=0,noPriceCount=0;
   const pendingLive=[];
@@ -519,7 +525,7 @@ async function runCsvImport(recognized,unrecognized,totalRows){
   }
   saveCollection();
   csvStatus("");
-  openCsvDialog("Importação concluída",`<p class="hint"><strong>${newCount} cartas novas</strong> importadas e <strong>${mergedCount} quantidades somadas</strong> a cartas que já existiam (de ${totalRows} linhas). ${unrecognized.length?`<strong>${unrecognized.length} não reconhecidas</strong> e não importadas.`:""}</p><p class="hint">Sem cotação por enquanto: <strong>${noPriceCount}</strong> — ${pendingLive.length?`a cotação ao vivo continua em segundo plano (limite de 10/min do MYP) e o preço aparece quando a consulta retornar.`:"todas já tinham preço do GitHub Actions ou manual."}</p>${unrecognized.length?`<ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(formatCardNumber(r)||"")}`:""}${r._reason?` — <em>${escapeHtml(r._reason)}</em>`:""}</li>`).join("")}</ul>`:""}<div class="dialog-actions"><button class="primary-btn" id="csv-close" type="button">Fechar</button></div>`);
+  openCsvDialog("Importação concluída",`<p class="hint"><strong>${newCount} cartas novas</strong> importadas e <strong>${mergedCount} quantidades somadas</strong> a cartas que já existiam (de ${totalRows} linhas). ${unrecognized.length?`<strong>${unrecognized.length} não reconhecidas</strong> e não importadas — elas foram guardadas em <strong>Administração → Cartas não reconhecidas</strong>, onde dá para buscar manualmente ou adicionar cada uma à mão.`:""}</p><p class="hint">Sem cotação por enquanto: <strong>${noPriceCount}</strong> — ${pendingLive.length?`a cotação ao vivo continua em segundo plano (limite de 10/min do MYP) e o preço aparece quando a consulta retornar.`:"todas já tinham preço do GitHub Actions ou manual."}</p>${unrecognized.length?`<ul class="csv-list">${unrecognized.map(r=>`<li>${escapeHtml(r.name)}${r.localId?` · nº ${escapeHtml(formatCardNumber(r)||"")}`:""}${r._reason?` — <em>${escapeHtml(r._reason)}</em>`:""}</li>`).join("")}</ul>`:""}<div class="dialog-actions"><button class="primary-btn" id="csv-close" type="button">Fechar</button></div>`);
   $("csv-close").onclick=()=>$("csv-dialog").close();
   showToast(`CSV importado: ${newCount} novas, ${mergedCount} somadas.`);
   if(pendingLive.length)runCsvLivePrices(pendingLive);
@@ -1509,24 +1515,30 @@ function renderUnrecognized(){
     listEl.innerHTML=`<p class="hint">Nenhuma carta não reconhecida por enquanto. Quando o leitor não conseguir identificar uma carta, ela aparece aqui com a foto e o texto lido.</p>`;
     return;
   }
-  listEl.innerHTML=list.map(e=>`
+  listEl.innerHTML=list.map(e=>{
+    const title=(e.csv&&e.csv.name)||guessNameFromOcr(e.text)||"Nome não lido";
+    const searchValue=(e.csv&&e.csv.name)||guessNameFromOcr(e.text);
+    const sourceLabel=e.source==="manual"?" · leitura manual":e.source==="csv"?" · importação CSV":"";
+    return `
     <div class="unrecognized-item" data-uid="${escapeAttr(e.id)}">
       ${e.image?`<img src="${escapeAttr(e.image)}" alt="">`:`<div class="unrecognized-noimg">▧</div>`}
       <div class="unrecognized-info">
-        <strong>${escapeHtml(guessNameFromOcr(e.text)||"Nome não lido")}${e.number?` · nº ${escapeHtml(e.number)}`:""}</strong>
-        <span>${new Date(e.createdAt).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}${e.source==="manual"?" · leitura manual":""}</span>
+        <strong>${escapeHtml(title)}${e.number?` · nº ${escapeHtml(e.number)}`:""}</strong>
+        <span>${new Date(e.createdAt).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}${sourceLabel}</span>
         <span class="unrecognized-ocr">${escapeHtml(e.text)}</span>
         <div class="unrecognized-search">
-          <input type="text" value="${escapeAttr(guessNameFromOcr(e.text))}" placeholder="Nome da carta para buscar" aria-label="Nome da carta para buscar">
+          <input type="text" value="${escapeAttr(searchValue)}" placeholder="Nome da carta para buscar" aria-label="Nome da carta para buscar">
           <button class="secondary-btn" type="button" data-unrec-search>Buscar</button>
+          <button class="secondary-btn" type="button" data-unrec-manual>Adicionar manualmente</button>
           <button class="text-btn" type="button" data-unrec-delete>Excluir</button>
         </div>
         <div class="unrecognized-results"></div>
       </div>
-    </div>`).join("");
+    </div>`}).join("");
   listEl.querySelectorAll(".unrecognized-item").forEach(item=>{
     const id=item.dataset.uid;
     item.querySelector("[data-unrec-search]").addEventListener("click",()=>searchUnrecognized(id,item.querySelector("input").value));
+    item.querySelector("[data-unrec-manual]").addEventListener("click",()=>openManualAdd(id));
     item.querySelector("[data-unrec-delete]").addEventListener("click",()=>removeUnrecognized(id));
   });
 }
@@ -1538,7 +1550,9 @@ async function searchUnrecognized(entryId,query){
   if(q.length<3){resultsEl.innerHTML=`<p class="hint">Digite ao menos 3 letras do nome.</p>`;return}
   resultsEl.innerHTML=`<p class="hint">Buscando no catálogo…</p>`;
   const {selected}=await rankCandidates(q);
-  if(!selected.length){resultsEl.innerHTML=`<p class="hint">Nenhuma carta encontrada com esse nome. Tente outra grafia ou o nome em inglês.</p>`;return}
+  if(!selected.length){resultsEl.innerHTML=`<p class="hint">Nenhuma carta encontrada com esse nome. Tente outra grafia ou o nome em inglês — ou adicione a carta manualmente.</p><div class="admin-actions"><button class="secondary-btn" type="button" data-unrec-manual-results>Adicionar manualmente</button></div>`;
+    resultsEl.querySelector("[data-unrec-manual-results]").addEventListener("click",()=>openManualAdd(entryId));
+    return}
   const details=await Promise.all(selected.slice(0,5).map(async brief=>{
     const en=await fetchBestDetail(brief.id);
     if(en)return {...en,lang:brief.lang,displayName:brief.lang==="pt-br"?brief.name:en.name,numberMatch:brief.numberMatch};
@@ -1554,6 +1568,44 @@ async function searchUnrecognized(entryId,query){
     openAddDialog(details[Number(btn.dataset.unrecPick)],{unrecognizedId:entryId});
   }));
   resultsEl.querySelectorAll(".candidate img.zoomable").forEach(im=>im.addEventListener("click",()=>openZoom(im.dataset.zoom||im.src,im.alt||"")));
+}
+// v40: linhas do CSV que não foram reconhecidas também vão para a lista de
+// não reconhecidas, com os dados da linha (nome, coleção, número,
+// quantidade, conservação) para corrigir depois.
+function recordCsvUnrecognized(rows){
+  if(!rows||!rows.length)return 0;
+  const list=loadUnrecognized();
+  let added=0;
+  for(const r of rows){
+    const norm=normalize((r.name||"")+"|"+(r.localId||"")).replace(/\s+/g," ");
+    if(list.some(e=>e.norm===norm))continue;
+    const text=[r.name||"",r.localId?`nº ${formatCardNumber(r)||r.localId}`:"",r.setName||"",r._reason||""].filter(Boolean).join(" · ");
+    list.unshift({id:"u"+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36),text:text.slice(0,500),norm,number:String(r.localId||"").replace(/^0+(?=\d)/,""),image:"",createdAt:Date.now(),source:"csv",csv:{name:r.name||"",setName:r.setName||"",localId:r.localId||"",setTotal:r.setTotal??null,quantity:r.quantity||1,condition:r.condition||"NM",lang:r.lang||"pt-br",manualPrice:r.manualPrice??null,reason:r._reason||""}});
+    added++;
+  }
+  if(list.length>UNRECOGNIZED_MAX)list.length=UNRECOGNIZED_MAX;
+  saveUnrecognized(list);
+  renderUnrecognized();
+  return added;
+}
+// v40: adiciona manualmente uma carta que não foi encontrada no catálogo —
+// abre a ficha de confirmação com os dados da lista (nome, coleção, número,
+// quantidade, conservação e a foto, quando houver), sem precisar de id do
+// catálogo. A carta entra na coleção com um id local ("manual-...").
+function openManualAdd(entryId){
+  const entry=loadUnrecognized().find(e=>e.id===entryId);if(!entry)return;
+  const csv=entry.csv||{};
+  const card={
+    id:"manual-"+entry.id,
+    lang:csv.lang||"pt-br",
+    name:csv.name||guessNameFromOcr(entry.text)||"",
+    set:{name:csv.setName||""},
+    localId:csv.localId||entry.number||"",
+    image:entry.image||"",
+    setTotal:csv.setTotal??null,
+    manual:true
+  };
+  openAddDialog(card,{unrecognizedId:entryId,quantity:csv.quantity||1,condition:csv.condition||"NM"});
 }
 async function ocrTargeted(worker,baseCanvas,opts={}){
   if(opts.live){
@@ -1972,15 +2024,22 @@ function openAddDialog(card,opts={}){
   if(opts.keepCamera&&cameraStream){liveRecognitionEnabled=false}
   else stopCamera();
   selectedMypPrice=null;
-  const image=(card.image||"")+"/high.webp";
+  // v40: carta manual pode trazer a foto da lista de não reconhecidas
+  // (data URL — não recebe "/high.webp") ou não ter imagem nenhuma.
+  const rawImage=card.image||"";
+  const image=rawImage.startsWith("data:")?rawImage:(rawImage?rawImage+"/high.webp":"");
+  const dialogImg=image?`<img class="zoomable" data-zoom="${escapeAttr(image)}" src="${escapeAttr(image)}"${rawImage.startsWith("data:")?"":` onerror="this.onerror=null;this.src='${escapeAttr(rawImage+".png")}'"`} alt="">`:`<div class="candidate-noimg">▧</div>`;
   const cardDetails=extractCardDetails(card);
-  $("dialog-content").innerHTML=`<div class="dialog-card"><img class="zoomable" data-zoom="${escapeAttr(image)}" src="${escapeAttr(image)}" onerror="this.onerror=null;this.src='${escapeAttr((card.image||"")+".png")}'" alt=""><div class="dialog-fields"><label>Nome<input id="edit-name" value="${escapeAttr(card.name||"")}"></label><label>Coleção<input id="edit-set" value="${escapeAttr(card.set?.name||"")}"></label><label>Número<input id="edit-number" value="${escapeAttr(formatCardNumber(card)||card.localId||"")}"></label><label>Quantidade<input id="edit-qty" type="number" min="1" value="1"></label><label>Conservação<select id="edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}">${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label></div></div>
+  $("dialog-content").innerHTML=`<div class="dialog-card">${dialogImg}<div class="dialog-fields"><label>Nome<input id="edit-name" value="${escapeAttr(card.name||"")}"></label><label>Coleção<input id="edit-set" value="${escapeAttr(card.set?.name||"")}"></label><label>Número<input id="edit-number" value="${escapeAttr(formatCardNumber(card)||card.localId||"")}"></label><label>Quantidade<input id="edit-qty" type="number" min="1" value="1"></label><label>Conservação<select id="edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}">${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label></div></div>
   ${formatCardDetailsHtml(cardDetails,card)}
   <section class="myp-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Consultando preços disponíveis…</div><button type="button" class="secondary-btn myp-search-btn" id="myp-search">Buscar cotação por nome e número</button><div id="myp-price-results"></div><label class="myp-manual">Ou informe o preço manualmente (R$)<input id="edit-manual-price" inputmode="decimal" placeholder="ex.: 12,50"></label><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
   <div class="dialog-actions"><button class="secondary-btn" id="cancel-add">Cancelar</button><button class="primary-btn" id="confirm-add">Adicionar à coleção</button></div>`;
   // v29: a confirmação de leitura continua como modal — a tela cheia no
   // celular é só para a ficha de informações (details-page).
   $("card-dialog").classList.remove("details-page");
+  // v40: adição manual pré-preenche quantidade e conservação da linha do CSV.
+  if(opts.quantity){const q=$("edit-qty");if(q)q.value=Math.max(1,Number(opts.quantity)||1)}
+  if(opts.condition){const c=$("edit-condition");if(c)c.value=opts.condition}
   $("card-dialog").showModal();
   if(opts.keepCamera&&cameraStream){
     $("card-dialog").addEventListener("close",()=>{
@@ -1998,7 +2057,7 @@ function openAddDialog(card,opts={}){
     const parsedAdd=parseCardNumber($("edit-number").value);
     const addTotal=parsedAdd.total??setTotalOf(card);
     if(existing){existing.quantity+=Math.max(1,Number($("edit-qty").value)||1);if(!existing.details&&cardDetails)existing.details=cardDetails;if(!existing.setTotal&&addTotal)existing.setTotal=addTotal;Object.assign(existing,quoteData)}
-    else collection.push({id,lang:selectedLang,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:parsedAdd.localId,setTotal:addTotal??null,image:card.image?card.image+"/high.webp":"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,addedAt:Date.now(),details:cardDetails,...quoteData});
+    else collection.push({id,lang:selectedLang,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:parsedAdd.localId,setTotal:addTotal??null,image:card.image?(card.image.startsWith("data:")?card.image:card.image+"/high.webp"):"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,addedAt:Date.now(),details:cardDetails,...quoteData});
     // v33: se a carta veio da fila de escaneadas, ela sai da fila ao ser adicionada.
     if(opts.queueIndex!=null){scanQueue.splice(opts.queueIndex,1);renderScanQueue()}
     // v39: se a carta veio da lista de não reconhecidas, ela sai de lá ao ser adicionada.
