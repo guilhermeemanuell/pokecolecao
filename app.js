@@ -15,6 +15,7 @@ let lastLiveScanAt = 0;
 let liveRecognitionEnabled = false;
 let stableLiveText = "";
 let stableLiveCount = 0;
+let liveVotes = []; // v37: últimas leituras ao vivo {key, card, at} — confirmação por votação, não por 2 leituras idênticas seguidas
 let liveReadCount = 0;
 // v33: scan contínuo com fila + borda adaptativa (OpenCV.js).
 let scanQueue = []; // {card, qty, queuedAt}
@@ -1157,7 +1158,7 @@ async function startCamera(){
     $("capture-card").disabled=false;
     $("start-camera").textContent="Parar câmera";
     document.body.classList.add("camera-fullscreen");
-    liveRecognitionEnabled=true;lastLiveText="";stableLiveText="";stableLiveCount=0;liveReadCount=0;
+    liveRecognitionEnabled=true;lastLiveText="";stableLiveText="";stableLiveCount=0;liveVotes=[];liveReadCount=0;
     $("recognition-status").textContent="Câmera ativa. Inicializando reconhecimento automático…";
     // v33: a detecção da borda (OpenCV.js) carrega em segundo plano; se falhar,
     // o leitor continua com a moldura fixa e o recorte central de antes.
@@ -1424,7 +1425,32 @@ function imageFromDataUrl(dataUrl){
     const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(new Error("Não foi possível carregar a imagem."));img.src=dataUrl;
   });
 }
-async function ocrTargeted(worker,baseCanvas){
+// v37: empilha a faixa do nome (topo) e a faixa do número (base) numa só
+// imagem, para o Tesseract ler as duas numa única passada.
+function combineStrips(baseCanvas){
+  const nameCanvas=cropAndPreprocess(baseCanvas,0,0,1,0.18);
+  const numberCanvas=cropAndPreprocess(baseCanvas,0,0.88,1,1);
+  const out=document.createElement("canvas");
+  out.width=Math.max(nameCanvas.width,numberCanvas.width);
+  out.height=nameCanvas.height+numberCanvas.height;
+  const ctx=out.getContext("2d");
+  ctx.fillStyle="#ffffff";ctx.fillRect(0,0,out.width,out.height);
+  ctx.drawImage(nameCanvas,0,0);
+  ctx.drawImage(numberCanvas,0,nameCanvas.height);
+  return out;
+}
+async function ocrTargeted(worker,baseCanvas,opts={}){
+  if(opts.live){
+    // v37: leitura ao vivo = 1 só passada do Tesseract. Antes eram 2
+    // (nome e número separados) e, sem nome exato, uma 3ª na carta inteira —
+    // cada passada leva 1,5–3 s no celular, então uma leitura chegava a 9 s
+    // e a confirmação (2 leituras idênticas) passava de 15 s.
+    const combined=combineStrips(baseCanvas);
+    const text=(await worker.recognize(combined)).data.text||"";
+    return {text:text.trim(),mode:"ao vivo (nome+número)"};
+  }
+  // Leitura manual ("Identificar agora"): aqui vale a pena gastar mais tempo
+  // com 3 passadas para acertar a carta que o usuário segurou na tela.
   const nameCanvas=cropAndPreprocess(baseCanvas,0,0,1,0.18);
   const numberCanvas=cropAndPreprocess(baseCanvas,0,0.88,1,1);
   const nameText=(await worker.recognize(nameCanvas)).data.text||"";
@@ -1454,25 +1480,42 @@ async function runLiveRecognition(){
       if(!liveRecognitionEnabled)return;
       const base=drawSourceToCanvas(frame);
       if(!base)return;
-      const {text}=await ocrTargeted(worker,base);
+      const {text}=await ocrTargeted(worker,base,{live:true});
       if(!liveRecognitionEnabled)return;
       if(text.length>=5){
         liveReadCount++;
-        // Confirma pelo NOME da carta no catálogo (e não pelo texto bruto, que muda a cada quadro por causa da arte).
+        // v37: a confirmação mudou — antes só valia nome EXATO e eram
+        // necessárias 2 leituras idênticas seguidas. Como o OCR erra 1 letra
+        // com frequência (fonte estilizada, brilho da carta), quase toda
+        // leitura era descartada e a carta "identificava mas não entrava".
+        // Agora vale: nome exato OU aproximado (1 letra de diferença, score
+        // >= 78) OU nome aproximado com o número igual (ex.: 057/182).
         const {selected}=await rankCandidates(text);
-        const best=selected.find(c=>c.exactName)||null;
-        const key=best?normalize(best.name):"";
+        const best=(selected[0]&&selected[0].score>=78)?selected[0]:null;
         const bestKey=best?`${best.id}|${best.lang||"pt-br"}`:"";
-        if(bestKey!==scanQueueBlockedKey)scanQueueBlockedKey="";
-        if(key&&key===stableLiveText){stableLiveCount++}else{stableLiveCount=key?1:0;stableLiveText=key}
-        if(stableLiveCount>=2){
-          // v33: scan contínuo — a carta entra na fila e a leitura continua,
-          // sem pausar. A lista de candidatos agora só aparece na leitura
-          // manual ("Identificar agora" / foto enviada).
-          if(best)await enqueueScannedCard(best);
-          stableLiveText="";stableLiveCount=0;
-        }else if(key){
-          $("recognition-status").textContent=`Possível carta: ${best.name} — confirmando a leitura…`;
+        // Só libera o bloqueio da carta em quadro quando a leitura atual é
+        // outra carta com confiança — uma leitura vazia não desbloqueia, para
+        // a mesma carta não entrar 2 vezes seguidas.
+        if(best&&bestKey!==scanQueueBlockedKey)scanQueueBlockedKey="";
+        if(best){
+          liveVotes.push({key:bestKey,card:best,at:Date.now()});
+          liveVotes=liveVotes.filter(v=>Date.now()-v.at<=15000);
+          if(liveVotes.length>3)liveVotes=liveVotes.slice(-3);
+          const same=liveVotes.filter(v=>v.key===bestKey).length;
+          // Número igual ao da carta (ex.: 057/182) + nome aceito é
+          // confirmação imediata: o número é impresso numa fonte limpa e
+          // quase não é confundido. Sem número, vale a votação: a mesma
+          // carta em 2 das últimas 3 leituras (uma leitura ruim no meio não
+          // zera mais tudo).
+          if(best.numberMatch||same>=2){
+            // v33: scan contínuo — a carta entra na fila e a leitura continua,
+            // sem pausar. A lista de candidatos agora só aparece na leitura
+            // manual ("Identificar agora" / foto enviada).
+            await enqueueScannedCard(best);
+            liveVotes=[];
+          }else{
+            $("recognition-status").textContent=`Possível carta: ${best.name}${best.exactName?"":" (leitura aproximada)"} — confirmando a leitura…`;
+          }
         }else{
           $("recognition-status").textContent="Texto detectado, mas o nome da carta não foi reconhecido. Aproxime o topo da carta e evite reflexos.";
         }
@@ -1489,7 +1532,9 @@ async function runLiveRecognition(){
     $("recognition-status").textContent="Reconhecimento contínuo em pausa: "+(err.message||"falha ao processar imagem");
   }finally{
     scanBusy=false;
-    if(liveRecognitionEnabled)scanTimer=setTimeout(runLiveRecognition,2000);
+    // v37: 700 ms entre leituras (antes 2 s) — a leitura em si já leva
+    // 1,5–3 s no celular, então o intervalo extra só atrasava a confirmação.
+    if(liveRecognitionEnabled)scanTimer=setTimeout(runLiveRecognition,700);
   }
 }
 // v33: fila de escaneadas. A carta reconhecida entra na fila (a mesma carta
