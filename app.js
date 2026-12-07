@@ -16,6 +16,8 @@ let liveRecognitionEnabled = false;
 let stableLiveText = "";
 let stableLiveCount = 0;
 let liveVotes = []; // v37: últimas leituras ao vivo {key, card, at} — confirmação por votação, não por 2 leituras idênticas seguidas
+let lastAmbiguousKey = ""; // v38: impressões mostradas no momento (evita re-renderizar a lista a cada ciclo)
+let liveCandidatesShown = false; // v38: a lista de impressões foi mostrada pela leitura ao vivo
 let liveReadCount = 0;
 // v33: scan contínuo com fila + borda adaptativa (OpenCV.js).
 let scanQueue = []; // {card, qty, queuedAt}
@@ -1158,7 +1160,7 @@ async function startCamera(){
     $("capture-card").disabled=false;
     $("start-camera").textContent="Parar câmera";
     document.body.classList.add("camera-fullscreen");
-    liveRecognitionEnabled=true;lastLiveText="";stableLiveText="";stableLiveCount=0;liveVotes=[];liveReadCount=0;
+    liveRecognitionEnabled=true;lastLiveText="";stableLiveText="";stableLiveCount=0;liveVotes=[];lastAmbiguousKey="";liveCandidatesShown=false;liveReadCount=0;
     $("recognition-status").textContent="Câmera ativa. Inicializando reconhecimento automático…";
     // v33: a detecção da borda (OpenCV.js) carrega em segundo plano; se falhar,
     // o leitor continua com a moldura fixa e o recorte central de antes.
@@ -1439,6 +1441,120 @@ function combineStrips(baseCanvas){
   ctx.drawImage(numberCanvas,0,nameCanvas.height);
   return out;
 }
+// v38: leitura dedicada só do número da carta (ex.: 057/182). O número é
+// impresso numa fonte limpa e pequena; com os caracteres limitados a
+// dígitos + "/" e o modo de 1 linha, o Tesseract acerta muito mais do que
+// na passada geral. Só é usada quando o nome bateu mas o número não.
+async function readCardNumber(worker,baseCanvas){
+  try{
+    const numCanvas=cropAndPreprocess(baseCanvas,0,0.88,1,1);
+    await worker.setParameters({tessedit_char_whitelist:"0123456789/",tessedit_pageseg_mode:"7"});
+    const {data}=await worker.recognize(numCanvas);
+    return (data.text||"").trim();
+  }catch{return ""}
+  finally{
+    try{await worker.setParameters({tessedit_char_whitelist:"",tessedit_pageseg_mode:"3"})}catch{}
+  }
+}
+const EMPTY_CANDIDATES_HTML=`<div class="recognition-empty"><span>✧</span><strong>Nenhuma carta identificada</strong><p>Quando a câmera reconhecer uma carta, as melhores correspondências aparecerão aqui.</p></div>`;
+function clearLiveCandidates(){
+  const list=$("candidate-list");
+  if(list)list.innerHTML=EMPTY_CANDIDATES_HTML;
+}
+
+// --- Cartas não reconhecidas (v39) ---
+// Quando o leitor não identifica uma carta, ela é guardada aqui (só neste
+// aparelho, sem sincronizar) com a foto e o texto lido, para corrigir depois
+// em Administração: edita o nome e faz a busca manual no catálogo.
+const UNRECOGNIZED_KEY="pokecolecao.unrecognized.v1";
+const UNRECOGNIZED_MAX=30;
+let lastUnrecognizedAt=0;
+function loadUnrecognized(){try{return JSON.parse(localStorage.getItem(UNRECOGNIZED_KEY)||"[]")}catch{return[]}}
+function saveUnrecognized(list){try{localStorage.setItem(UNRECOGNIZED_KEY,JSON.stringify(list))}catch{}}
+function snapshotDataUrl(canvas,maxW=240){
+  try{
+    const w=canvas.width,h=canvas.height,scale=Math.min(1,maxW/w);
+    const out=document.createElement("canvas");
+    out.width=Math.max(1,Math.round(w*scale));out.height=Math.max(1,Math.round(h*scale));
+    out.getContext("2d").drawImage(canvas,0,0,out.width,out.height);
+    return out.toDataURL("image/jpeg",0.65);
+  }catch{return ""}
+}
+function guessNameFromOcr(text){
+  const line=(text||"").split(/\r?\n/).map(s=>s.trim()).find(s=>/[A-Za-zÀ-ÿ]{3,}/.test(s));
+  return line||"";
+}
+function maybeAddUnrecognized(text,baseCanvas,numberHint,source){
+  const now=Date.now();
+  if(now-lastUnrecognizedAt<8000)return; // no máximo 1 a cada 8 s
+  const list=loadUnrecognized();
+  const norm=normalize(text).replace(/\s+/g," ");
+  if(list.some(e=>e.norm===norm))return; // mesma leitura de novo
+  list.unshift({id:"u"+now.toString(36)+Math.floor(Math.random()*1e4).toString(36),text:(text||"").trim().slice(0,500),norm,number:numberHint||"",image:baseCanvas?snapshotDataUrl(baseCanvas):"",createdAt:now,source});
+  if(list.length>UNRECOGNIZED_MAX)list.length=UNRECOGNIZED_MAX;
+  saveUnrecognized(list);
+  lastUnrecognizedAt=now;
+  renderUnrecognized();
+}
+function removeUnrecognized(id){
+  saveUnrecognized(loadUnrecognized().filter(e=>e.id!==id));
+  renderUnrecognized();
+}
+function renderUnrecognized(){
+  const listEl=$("unrecognized-list");if(!listEl)return;
+  const list=loadUnrecognized();
+  const countEl=$("unrecognized-count");
+  if(countEl)countEl.textContent=list.length?`(${list.length})`:"";
+  if(!list.length){
+    listEl.innerHTML=`<p class="hint">Nenhuma carta não reconhecida por enquanto. Quando o leitor não conseguir identificar uma carta, ela aparece aqui com a foto e o texto lido.</p>`;
+    return;
+  }
+  listEl.innerHTML=list.map(e=>`
+    <div class="unrecognized-item" data-uid="${escapeAttr(e.id)}">
+      ${e.image?`<img src="${escapeAttr(e.image)}" alt="">`:`<div class="unrecognized-noimg">▧</div>`}
+      <div class="unrecognized-info">
+        <strong>${escapeHtml(guessNameFromOcr(e.text)||"Nome não lido")}${e.number?` · nº ${escapeHtml(e.number)}`:""}</strong>
+        <span>${new Date(e.createdAt).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}${e.source==="manual"?" · leitura manual":""}</span>
+        <span class="unrecognized-ocr">${escapeHtml(e.text)}</span>
+        <div class="unrecognized-search">
+          <input type="text" value="${escapeAttr(guessNameFromOcr(e.text))}" placeholder="Nome da carta para buscar" aria-label="Nome da carta para buscar">
+          <button class="secondary-btn" type="button" data-unrec-search>Buscar</button>
+          <button class="text-btn" type="button" data-unrec-delete>Excluir</button>
+        </div>
+        <div class="unrecognized-results"></div>
+      </div>
+    </div>`).join("");
+  listEl.querySelectorAll(".unrecognized-item").forEach(item=>{
+    const id=item.dataset.uid;
+    item.querySelector("[data-unrec-search]").addEventListener("click",()=>searchUnrecognized(id,item.querySelector("input").value));
+    item.querySelector("[data-unrec-delete]").addEventListener("click",()=>removeUnrecognized(id));
+  });
+}
+async function searchUnrecognized(entryId,query){
+  const entry=loadUnrecognized().find(e=>e.id===entryId);if(!entry)return;
+  const item=document.querySelector(`.unrecognized-item[data-uid="${entryId}"]`);
+  const resultsEl=item?.querySelector(".unrecognized-results");if(!resultsEl)return;
+  const q=(query||"").trim();
+  if(q.length<3){resultsEl.innerHTML=`<p class="hint">Digite ao menos 3 letras do nome.</p>`;return}
+  resultsEl.innerHTML=`<p class="hint">Buscando no catálogo…</p>`;
+  const {selected}=await rankCandidates(q);
+  if(!selected.length){resultsEl.innerHTML=`<p class="hint">Nenhuma carta encontrada com esse nome. Tente outra grafia ou o nome em inglês.</p>`;return}
+  const details=await Promise.all(selected.slice(0,5).map(async brief=>{
+    const en=await fetchBestDetail(brief.id);
+    if(en)return {...en,lang:brief.lang,displayName:brief.lang==="pt-br"?brief.name:en.name,numberMatch:brief.numberMatch};
+    const other=await fetchCardDetail(brief.lang==="pt-br"?API_PTBR:API_EN,brief.id);
+    return other?{...other,lang:brief.lang,numberMatch:brief.numberMatch}:brief;
+  }));
+  details.forEach(c=>{if(c.displayName)c.name=c.displayName});
+  resultsEl.innerHTML=details.map((c,i)=>{
+    const img=c.image?c.image+"/high.webp":"";
+    return `<div class="candidate">${img?`<img class="zoomable" data-zoom="${escapeAttr(img)}" src="${escapeAttr(img)}" onerror="this.onerror=null;this.src='${escapeAttr(c.image+".png")}'" alt="">`:`<div class="candidate-noimg">▧</div>`}<div class="candidate-info"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.set?.name||"Coleção não informada")} · ${escapeHtml(c.localId||"")}</span><span>${escapeHtml(c.rarity?trRarity(c.rarity):"Raridade não informada")}${c.numberMatch?" · Número compatível":""}</span></div><button class="secondary-btn" data-unrec-pick="${i}">Selecionar</button></div>`;
+  }).join("");
+  resultsEl.querySelectorAll("[data-unrec-pick]").forEach(btn=>btn.addEventListener("click",()=>{
+    openAddDialog(details[Number(btn.dataset.unrecPick)],{unrecognizedId:entryId});
+  }));
+  resultsEl.querySelectorAll(".candidate img.zoomable").forEach(im=>im.addEventListener("click",()=>openZoom(im.dataset.zoom||im.src,im.alt||"")));
+}
 async function ocrTargeted(worker,baseCanvas,opts={}){
   if(opts.live){
     // v37: leitura ao vivo = 1 só passada do Tesseract. Antes eram 2
@@ -1490,34 +1606,63 @@ async function runLiveRecognition(){
         // leitura era descartada e a carta "identificava mas não entrava".
         // Agora vale: nome exato OU aproximado (1 letra de diferença, score
         // >= 78) OU nome aproximado com o número igual (ex.: 057/182).
-        const {selected}=await rankCandidates(text);
-        const best=(selected[0]&&selected[0].score>=78)?selected[0]:null;
+        const {selected,numberHints}=await rankCandidates(text);
+        let best=(selected[0]&&selected[0].score>=78)?selected[0]:null;
+        // v38: o nome sozinho não basta — a mesma carta existe em várias
+        // coleções com o mesmo nome e números diferentes. Se o número não
+        // foi lido e há mais de uma impressão com esse nome, tenta ler só
+        // o número (dígitos + "/", 1 linha) antes de decidir.
+        let ambiguous=false;
+        if(best&&!best.numberMatch){
+          const sameName=selected.filter(c=>normalize(c.name)===normalize(best.name));
+          if(sameName.length>1){
+            ambiguous=true;
+            const numText=await readCardNumber(worker,base);
+            if(numText){
+              const rerank=await rankCandidates(text+"\n"+numText);
+              const nb=(rerank.selected[0]&&rerank.selected[0].score>=78)?rerank.selected[0]:null;
+              if(nb&&nb.numberMatch){best=nb;ambiguous=false}
+            }
+          }
+        }
         const bestKey=best?`${best.id}|${best.lang||"pt-br"}`:"";
         // Só libera o bloqueio da carta em quadro quando a leitura atual é
         // outra carta com confiança — uma leitura vazia não desbloqueia, para
         // a mesma carta não entrar 2 vezes seguidas.
-        if(best&&bestKey!==scanQueueBlockedKey)scanQueueBlockedKey="";
-        if(best){
-          liveVotes.push({key:bestKey,card:best,at:Date.now()});
-          liveVotes=liveVotes.filter(v=>Date.now()-v.at<=15000);
-          if(liveVotes.length>3)liveVotes=liveVotes.slice(-3);
-          const same=liveVotes.filter(v=>v.key===bestKey).length;
-          // Número igual ao da carta (ex.: 057/182) + nome aceito é
-          // confirmação imediata: o número é impresso numa fonte limpa e
-          // quase não é confundido. Sem número, vale a votação: a mesma
-          // carta em 2 das últimas 3 leituras (uma leitura ruim no meio não
-          // zera mais tudo).
-          if(best.numberMatch||same>=2){
-            // v33: scan contínuo — a carta entra na fila e a leitura continua,
-            // sem pausar. A lista de candidatos agora só aparece na leitura
-            // manual ("Identificar agora" / foto enviada).
-            await enqueueScannedCard(best);
-            liveVotes=[];
-          }else{
-            $("recognition-status").textContent=`Possível carta: ${best.name}${best.exactName?"":" (leitura aproximada)"} — confirmando a leitura…`;
-          }
+        if(best&&!ambiguous&&bestKey!==scanQueueBlockedKey)scanQueueBlockedKey="";
+        if(best&&ambiguous){
+          // Não enfileira um palpite: mostra as impressões para o usuário
+          // escolher (só re-renderiza quando a lista muda).
+          const ambKey=selected.filter(c=>normalize(c.name)===normalize(best.name)).map(c=>c.id).join(",");
+          if(ambKey!==lastAmbiguousKey){lastAmbiguousKey=ambKey;liveCandidatesShown=true;await renderCandidates(text)}
         }else{
-          $("recognition-status").textContent="Texto detectado, mas o nome da carta não foi reconhecido. Aproxime o topo da carta e evite reflexos.";
+          if(liveCandidatesShown){liveCandidatesShown=false;lastAmbiguousKey="";clearLiveCandidates()}
+          if(best){
+            liveVotes.push({key:bestKey,card:best,at:Date.now()});
+            liveVotes=liveVotes.filter(v=>Date.now()-v.at<=15000);
+            if(liveVotes.length>3)liveVotes=liveVotes.slice(-3);
+            const same=liveVotes.filter(v=>v.key===bestKey).length;
+            // Número igual ao da carta (ex.: 057/182) + nome aceito é
+            // confirmação imediata: o número é impresso numa fonte limpa e
+            // quase não é confundido. Sem número, vale a votação: a mesma
+            // carta em 2 das últimas 3 leituras (uma leitura ruim no meio não
+            // zera mais tudo).
+            if(best.numberMatch||same>=2){
+              // v33: scan contínuo — a carta entra na fila e a leitura continua,
+              // sem pausar. A lista de candidatos agora só aparece na leitura
+              // manual ("Identificar agora" / foto enviada).
+              await enqueueScannedCard(best);
+              liveVotes=[];
+            }else{
+              $("recognition-status").textContent=`Possível carta: ${best.name}${best.exactName?"":" (leitura aproximada)"} — confirmando a leitura…`;
+            }
+          }else{
+            $("recognition-status").textContent="Texto detectado, mas o nome da carta não foi reconhecido. Aproxime o topo da carta e evite reflexos.";
+            // v39: texto com número de carta (057/182) mas sem nome
+            // reconhecido = carta de verdade que o sistema não identificou —
+            // guarda em Administração > Cartas não reconhecidas.
+            if(numberHints.length>0)maybeAddUnrecognized(text,base,numberHints[0],"live");
+          }
         }
       }else{
         stableLiveText="";stableLiveCount=0;
@@ -1632,7 +1777,10 @@ async function identifyImage(dataUrl){
     $("ocr-preview").classList.remove("hidden");
     $("recognition-status").textContent=`Texto extraído (${mode}). Procurando correspondências no catálogo…`;
     lastLiveText=normalize(text).replace(/\s/g,"").slice(0,180);
-    await searchCandidates(text);
+    const found=await searchCandidates(text);
+    // v39: leitura manual sem nenhuma correspondência também vai para a
+    // lista de não reconhecidas (aqui o usuário apontou para uma carta).
+    if(found&&found.count===0)maybeAddUnrecognized(text,base,"","manual");
   }catch(err){
     $("recognition-status").textContent="Não foi possível concluir o reconhecimento. Tente melhorar a iluminação e enquadrar a carta inteira.";
     $("candidate-list").innerHTML=`<div class="recognition-empty"><strong>Falha no reconhecimento</strong><p>${escapeHtml(err.message||"Erro desconhecido")}</p></div>`;
@@ -1735,7 +1883,12 @@ let normalizedCatalog=null,normalizedCatalogSrc=null;
 async function rankCandidates(ocrText){
   const lines=ocrText.split(/\r?\n/).map(x=>normalize(x)).filter(x=>x.length>=3);
   const fullText=` ${normalize(ocrText)} `;
-  const numberHints=[...ocrText.matchAll(/\b([0-9]{1,3})\s*\/\s*([0-9]{1,3})\b/g)].map(m=>m[1].replace(/^0+(?=\d)/,""));
+  let numberHints=[...ocrText.matchAll(/\b([0-9]{1,3})\s*\/\s*([0-9]{1,3})\b/g)].map(m=>m[1].replace(/^0+(?=\d)/,""));
+  if(!numberHints.length){
+    // v38: o Tesseract costuma ler a "/" do número como I, l ou | — aceita
+    // esses casos quando não achou nenhuma barra.
+    numberHints=[...ocrText.matchAll(/\b([0-9]{1,3})\s*[Iil|]\s*([0-9]{1,3})\b/g)].map(m=>m[1].replace(/^0+(?=\d)/,""));
+  }
   const all=await getCatalogCards();
   // v20: para cada carta, guarda as variantes do nome (PT e EN) — a carta
   // física em português diz "Houndour da Equipe Rocket" e o catálogo diz
@@ -1788,7 +1941,7 @@ async function renderCandidates(ocrText,options={}){
   if(!selected.length){
     $("recognition-status").textContent="Não encontramos uma correspondência segura.";
     $("candidate-list").innerHTML=`<div class="recognition-empty"><strong>Nenhuma correspondência provável</strong><p>Tente aproximar a câmera do nome e do número da carta, melhorar a iluminação ou enviar uma foto mais nítida. A identificação automática ainda é experimental.</p></div>`;
-    return false;
+    return {hasExact:false,count:0};
   }
   const hasExact=selected.some(c=>c.exactName);
   const hasNumberMatch=selected.some(c=>c.numberMatch);
@@ -1811,7 +1964,7 @@ async function renderCandidates(ocrText,options={}){
     return `<div class="candidate">${img?`<img class="zoomable" data-zoom="${escapeAttr(img)}" src="${escapeAttr(img)}" onerror="this.onerror=null;this.src='${escapeAttr(c.image+".png")}'" alt="">`:`<div class="candidate-noimg">▧</div>`}<div class="candidate-info"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.set?.name||"Coleção não informada")} · ${escapeHtml(c.localId||"")}</span><span>${escapeHtml(c.rarity?trRarity(c.rarity):"Raridade não informada")}${c.numberMatch?" · Número compatível":""}</span></div><button class="secondary-btn" data-candidate="${i}">Selecionar</button></div>`}).join("");
   $("candidate-list").querySelectorAll("[data-candidate]").forEach(btn=>btn.addEventListener("click",()=>openAddDialog(details[Number(btn.dataset.candidate)])));
   $("candidate-list").querySelectorAll(".candidate img.zoomable").forEach(im=>im.addEventListener("click",()=>openZoom(im.dataset.zoom||im.src,im.alt||"")));
-  return hasExact;
+  return {hasExact,count:selected.length};
 }
 function openAddDialog(card,opts={}){
   // v33: quando a ficha abre a partir da fila de escaneadas, a câmera fica
@@ -1848,6 +2001,8 @@ function openAddDialog(card,opts={}){
     else collection.push({id,lang:selectedLang,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:parsedAdd.localId,setTotal:addTotal??null,image:card.image?card.image+"/high.webp":"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,addedAt:Date.now(),details:cardDetails,...quoteData});
     // v33: se a carta veio da fila de escaneadas, ela sai da fila ao ser adicionada.
     if(opts.queueIndex!=null){scanQueue.splice(opts.queueIndex,1);renderScanQueue()}
+    // v39: se a carta veio da lista de não reconhecidas, ela sai de lá ao ser adicionada.
+    if(opts.unrecognizedId)removeUnrecognized(opts.unrecognizedId);
     saveCollection();$("card-dialog").close();showToast(quoteData.referencePrice!=null?"Carta adicionada com cotação.":"Carta adicionada sem cotação.");if(isGhConfigured())showLocalOnlyBanner();navigate("collection");
   };
   $("myp-search").onclick=()=>lookupMypPrice(card);
@@ -2648,6 +2803,7 @@ function refreshAdminFields(){
   if(ps)ps.textContent=getProxyUrl()?`Intermediário ativo: ${getProxyUrl()} — a cotação ao vivo passa pelo Worker (sem chave de acesso, 10 consultas/min, cache de 5 min por carta).`:"Intermediário não configurado — a cotação ao vivo tenta o MYP direto e pode falhar por CORS/403. O GitHub Actions continua como reserva.";
   const at=$("auto-sync-toggle");if(at)at.checked=isAutoSyncEnabled();
   renderAutoSyncStatus();
+  renderUnrecognized();
 }
 function renderSyncInfo(){
   const el=$("sync-info");if(!el)return;
@@ -2746,6 +2902,7 @@ function initAdmin(){
   $("backup-import-file")?.addEventListener("change",async e=>{const f=e.target.files?.[0];e.target.value="";await importBackup(f)});
   $("config-export")?.addEventListener("click",exportConfig);
   $("config-import-file")?.addEventListener("change",async e=>{const f=e.target.files?.[0];e.target.value="";await importConfig(f)});
+  $("unrecognized-clear")?.addEventListener("click",()=>{saveUnrecognized([]);renderUnrecognized();const st=$("unrecognized-status");if(st)st.textContent="Lista de cartas não reconhecidas limpa."});
   // Zoom: clique na imagem ampliada ou no fundo fecha.
   $("zoom-dialog")?.addEventListener("click",e=>{if(e.target===$("zoom-dialog"))$("zoom-dialog").close()});
   $("card-dialog")?.addEventListener("click",e=>{const im=e.target.closest("img.zoomable");if(im)openZoom(im.dataset.zoom||im.src,im.alt||"")});

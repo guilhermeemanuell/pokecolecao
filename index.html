@@ -135,8 +135,18 @@
         <div class="section-heading"><div><h3>Administração</h3><p>Chaves de acesso, sincronização e cópia de segurança — tudo neste aparelho.</p></div></div>
         <p class="hint admin-warn">⚠️ As chaves de acesso ficam salvas só neste navegador. Isso não é um cofre: use uma chave fina do GitHub, só para o repositório privado da sincronização, com validade curta, e revogue-a se perder o aparelho. Nunca cole chaves de acesso em arquivos do repositório, na cópia de segurança ou em mensagens.</p>
         <div class="admin-grid">
-          <article class="admin-card">
-            <h4>GitHub — sincronização entre dispositivos</h4>
+          <details class="admin-card" id="unrecognized-card">
+            <summary><span class="admin-card-title">Cartas não reconhecidas</span><span class="admin-card-count" id="unrecognized-count"></span></summary>
+            <p class="hint">Quando o leitor não consegue identificar uma carta, ela aparece aqui com a foto e o texto lido. Corrija o nome no campo abaixo e toque em “Buscar” para encontrar a carta certa no catálogo — depois é só selecionar e adicionar à coleção.</p>
+            <div id="unrecognized-list"></div>
+            <div class="admin-actions">
+              <button class="secondary-btn" id="unrecognized-clear" type="button">Excluir todas</button>
+            </div>
+            <p class="hint" id="unrecognized-status" aria-live="polite"></p>
+          </details>
+
+          <details class="admin-card">
+            <summary><span class="admin-card-title">GitHub — sincronização entre dispositivos</span></summary>
             <p class="hint">A coleção é enviada para um arquivo JSON num repositório <strong>privado</strong> seu. A sincronização é <strong>automática</strong>: toda alteração é enviada sozinha e o app busca a versão mais nova ao abrir, ao voltar para a aba e a cada 5 minutos. Se os dois aparelhos mudarem, as coleções são mescladas (quantidades somadas).</p>
             <p class="hint" id="gh-device-status" aria-live="polite"></p>
             <label class="switch-row"><input type="checkbox" id="auto-sync-toggle" checked> <span><strong>Sincronização automática</strong><span class="field-hint">Desligue para voltar ao modo manual — os botões “Sincronizar agora”, “Enviar” e “Baixar” continuam funcionando.</span></span></label>
@@ -177,10 +187,10 @@
               <li>Em <strong>Permissions → Repository permissions</strong>, coloque <strong>Contents: Read and write</strong>. Não marque nenhuma outra permissão.</li>
               <li>Escolha uma validade curta (ex.: 30 ou 90 dias) e gere a chave. Copie-a na hora — ela só aparece uma vez — e cole no campo acima.</li>
             </ol></details>
-          </article>
+          </details>
 
-          <article class="admin-card">
-            <h4>Diagnóstico da sincronização</h4>
+          <details class="admin-card">
+            <summary><span class="admin-card-title">Diagnóstico da sincronização</span></summary>
             <p class="hint">O estado real deste aparelho e do GitHub, sem mudar nada na coleção.</p>
             <div class="sync-diag" aria-live="polite">
               <span id="sync-diag-token">Chave de acesso do GitHub salva neste aparelho: —</span>
@@ -192,10 +202,10 @@
               <button class="secondary-btn" id="admin-gh-check-remote" type="button">Verificar o que está no GitHub</button>
             </div>
             <p class="hint" id="gh-remote-info" aria-live="polite"></p>
-          </article>
+          </details>
 
-          <article class="admin-card">
-            <h4>Cloudflare — preço ao vivo</h4>
+          <details class="admin-card">
+            <summary><span class="admin-card-title">Cloudflare — preço ao vivo</span></summary>
             <p class="hint">Sem chave de acesso, plano gratuito. Cole o endereço do Worker (worker.js) para a cotação ao vivo passar por ele, sem bloqueios do navegador.</p>
             <div class="admin-fields">
               <label>Endereço do Worker<input id="proxy-url" class="proxy-input" type="url" inputmode="url" placeholder="https://pokecolecao-precos.seu-nome.workers.dev" autocomplete="off"></label>
@@ -206,10 +216,10 @@
               <button class="text-btn" id="proxy-clear" type="button">Remover</button>
             </div>
             <p class="hint proxy-status" id="proxy-status">Intermediário não configurado — a cotação ao vivo tenta o MYP direto e pode falhar por bloqueio do navegador (403). O GitHub Actions continua como reserva.</p>
-          </article>
+          </details>
 
-          <article class="admin-card">
-            <h4>MYP Cards — chave de acesso (opcional)</h4>
+          <details class="admin-card">
+            <summary><span class="admin-card-title">MYP Cards — chave de acesso (opcional)</span></summary>
             <p class="hint admin-warn">⚠️ ATENÇÃO: esta chave <strong>NÃO é usada pelo aplicativo no navegador</strong>. Ela não corrige o bloqueio do navegador e vazaria se fosse enviada dele. Serve só para você copiar e colar como segredo no GitHub Actions (<strong>MYP_API_TOKEN</strong>) e/ou como variável no Worker. O app nunca envia esta chave ao mypcards.com.</p>
             <div class="admin-fields">
               <label>Chave de acesso do MYP Cards<input id="myp-token" type="password" autocomplete="off" placeholder="Cole aqui só para guardar e copiar depois"></label>
@@ -218,20 +228,20 @@
             <p class="hint" id="myp-token-saved">Nenhuma chave de acesso do MYP salva neste aparelho.</p>
             <div class="admin-actions"><button class="primary-btn" id="admin-myp-save" type="button">Salvar chave do MYP</button></div>
             <p class="hint">Onde colar depois de copiar: GitHub → repositório → Settings → Secrets and variables → Actions → New repository secret, com o nome exato <strong>MYP_API_TOKEN</strong>. A chave se obtém em <a href="https://mypcards.com/acesso-api" target="_blank" rel="noopener">mypcards.com/acesso-api</a>.</p>
-          </article>
+          </details>
 
-          <article class="admin-card">
-            <h4>Cópia de segurança local</h4>
+          <details class="admin-card">
+            <summary><span class="admin-card-title">Cópia de segurança local</span></summary>
             <p class="hint">A cópia de segurança <strong>NÃO contém nenhuma chave de acesso</strong>. Ela guarda a coleção e as configurações não secretas (endereço do intermediário e dados do repositório). Para trazer as chaves junto, use “Exportar configurações” no cartão abaixo.</p>
             <div class="admin-actions">
               <button class="primary-btn" id="backup-export" type="button">Exportar cópia de segurança</button>
               <label class="secondary-btn" for="backup-import-file">Importar cópia de segurança<input type="file" id="backup-import-file" accept="application/json,.json" hidden></label>
             </div>
             <p class="hint" id="backup-status" aria-live="polite"></p>
-          </article>
+          </details>
 
-          <article class="admin-card">
-            <h4>Configurações — exportar e importar (com as chaves)</h4>
+          <details class="admin-card">
+            <summary><span class="admin-card-title">Configurações — exportar e importar (com as chaves)</span></summary>
             <p class="hint admin-warn">⚠️ Este arquivo <strong>contém as suas chaves de acesso</strong> (GitHub, intermediário e MYP). Guarde-o só neste aparelho: nunca o envie para ninguém nem o coloque no repositório. Serve para configurar outro aparelho — ou este mesmo, depois de limpar os dados do navegador — sem digitar tudo de novo.</p>
             <div class="admin-actions">
               <button class="primary-btn" id="config-export" type="button">Exportar configurações</button>
@@ -248,10 +258,10 @@
   "autoSync": true
 }</pre>
             <p class="hint">Só os campos presentes no arquivo são alterados; o resto continua como está. Depois de importar, toque em “Testar conexão” no cartão do GitHub para confirmar.</p>
-          </article>
+          </details>
 
-          <article class="admin-card">
-            <h4>Ajustes — importar e exportar a coleção</h4>
+          <details class="admin-card">
+            <summary><span class="admin-card-title">Ajustes — importar e exportar a coleção</span></summary>
             <p class="hint">Importe suas cartas de um arquivo CSV ou exporte a coleção para atualizar os preços pelo GitHub Actions.</p>
             <div class="collection-actions" role="group" aria-label="Ações da coleção">
               <button class="secondary-btn" id="import-csv" type="button">Importar CSV</button>
@@ -261,7 +271,7 @@
             </div>
             <p class="hint" id="csv-status" aria-live="polite"></p>
             <p class="hint export-hint">Para atualizar os preços pelo GitHub Actions: toque em “Exportar coleção (collection.json)”, coloque esse arquivo na raiz do repositório (substituindo o collection.json de exemplo) e execute o robô na aba Actions. O preço passa a vir do levantamento diário, não de uma consulta ao vivo — por isso ele tem uma data de atualização.</p>
-          </article>
+          </details>
         </div>
         <div class="admin-actions">
           <button class="secondary-btn" id="check-update" type="button">Verificar atualização</button>

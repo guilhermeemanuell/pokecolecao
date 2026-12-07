@@ -384,6 +384,27 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 .admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
 .admin-card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px}
 .admin-card h4{font-size:15px;margin:0 0 8px}
+/* v39: cartões da Administração recolhidos por padrão — toque na seta para abrir. */
+.admin-card>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:2px 0}
+.admin-card>summary::-webkit-details-marker{display:none}
+.admin-card-title{font-size:15px;font-weight:700;color:var(--ink)}
+.admin-card-count{font-size:12px;font-weight:700;color:var(--yellow-dark);background:#fef9c3;border-radius:999px;padding:1px 8px}
+.admin-card>summary::after{content:"▸";margin-left:auto;color:var(--muted);font-size:14px}
+.admin-card[open]>summary::after{content:"▾"}
+.admin-card>summary~*{margin-top:10px}
+.admin-card>summary~.admin-actions{margin-top:14px}
+/* v39: lista de cartas não reconhecidas. */
+.unrecognized-item{display:flex;gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+.unrecognized-item:first-child{border-top:0;padding-top:2px}
+.unrecognized-item>img{width:54px;height:75px;object-fit:cover;border-radius:6px;background:#f1f3f5;flex:0 0 auto}
+.unrecognized-noimg{width:54px;height:75px;display:grid;place-items:center;background:#f1f3f5;border-radius:6px;color:#9ca3af;flex:0 0 auto;font-size:18px}
+.unrecognized-info{min-width:0;flex:1;display:grid;gap:5px;align-content:start}
+.unrecognized-info>strong{font-size:13px}
+.unrecognized-info>span{font-size:11px;color:#6b7280}
+.unrecognized-ocr{white-space:pre-wrap;word-break:break-word;background:#f7f8fa;border:1px solid #e3e6ea;border-radius:8px;padding:6px 8px;font-size:11px;color:#374151;max-height:64px;overflow:auto}
+.unrecognized-search{display:flex;gap:6px;flex-wrap:wrap}
+.unrecognized-search input{flex:1;min-width:140px}
+.unrecognized-results .candidate{margin-top:6px}
 .admin-fields{display:grid;gap:11px;margin-top:12px}
 .admin-fields label{font-size:11px;color:#4b5563;display:grid;gap:5px}
 .admin-fields input{width:100%;background:#ffffff;color:#111827;border:1px solid #d1d5db;border-radius:8px;padding:9px;font-size:12px}
