@@ -1040,24 +1040,33 @@ function renderCollection(){
   // renderGroupedCollection (hierarchyKey).
   renderCollectionFilter();
   const mode=$("collection-filter")?.value||"default";
+  const match=c=>{
+    // Raridade: vale para qualquer carta com details.rarity (Pokémon,
+    // Treinador e Energia), não só Pokémon.
+    if(RARITY_FILTERS.some(([v])=>v===mode))return rarityKey(c)===mode;
+    const k=classifyCard(c);
+    if(!k||k.kind!=="pokemon")return false;
+    // Estágio pelo estágio real da carta (ver renderCollectionFilter):
+    // uma Estágio 2 ex aparece em "Estágio 2" e em "Mecânicas Especiais".
+    if(mode==="basic"||mode==="stage1"||mode==="stage2"){
+      const st=nkey(c.details?.stage).replace(/-/g,"");
+      if(mode==="basic")return st==="basic"||st==="baby"||st==="restored";
+      return st===mode;
+    }
+    if(mode==="special")return k.sub==="special";
+    return k.type===mode;
+  };
   if(mode!=="default"){
-    const match=c=>{
-      // Raridade: vale para qualquer carta com details.rarity (Pokémon,
-      // Treinador e Energia), não só Pokémon.
-      if(RARITY_FILTERS.some(([v])=>v===mode))return rarityKey(c)===mode;
-      const k=classifyCard(c);
-      if(!k||k.kind!=="pokemon")return false;
-      // Estágio pelo estágio real da carta (ver renderCollectionFilter):
-      // uma Estágio 2 ex aparece em "Estágio 2" e em "Mecânicas Especiais".
-      if(mode==="basic"||mode==="stage1"||mode==="stage2"){
-        const st=nkey(c.details?.stage).replace(/-/g,"");
-        if(mode==="basic")return st==="basic"||st==="baby"||st==="restored";
-        return st===mode;
-      }
-      if(mode==="special")return k.sub==="special";
-      return k.type===mode;
-    };
     items=items.filter(match);
+    // v27: com um filtro selecionado, o subtítulo acompanha o nome da
+    // categoria e conta quantas cartas (unidades, como o subtítulo atual)
+    // estão cadastradas nela — contadas na coleção inteira, não só no
+    // que a busca de texto deixou visível. Sem filtro, o subtítulo
+    // continua como o renderStats() define ("N cartas na sua coleção").
+    const sel=$("collection-filter");
+    const label=sel&&sel.selectedIndex>=0?sel.options[sel.selectedIndex].textContent:mode;
+    const count=collection.filter(match).reduce((n,c)=>n+(Number(c.quantity)||1),0);
+    $("collection-subtitle").textContent=`${label} — ${count} ${count===1?"carta":"cartas"}`;
   }
   $("collection-grid").className="";
   $("collection-grid").innerHTML=items.length?renderGroupedCollection(items):`<div class="empty-state"><div class="empty-icon">▧</div><strong>${collection.length?"Nenhum resultado":"Nenhuma carta por enquanto"}</strong><span>${collection.length?"Ajuste a busca ou o filtro.":"Use o leitor para começar seu inventário."}</span></div>`;

@@ -6,7 +6,7 @@
 // runtime — ele é só a entrada do robô de preços no repositório.
 importScripts("./version.js");
 const CACHE_NAME=`pokecolecao-shell-${APP_VERSION}`;
-const APP_SHELL=["./","./index.html","./style.css","./version.js","./app.js","./manifest.webmanifest","./icon.svg","./prices.json","./modelo-importacao.csv"];
+const APP_SHELL=["./","./index.html","./style.css","./version.js","./app.js","./manifest.webmanifest","./favicon.ico","./icon-76x76.png","./icon-192x192.png","./icon-512x512.png","./prices.json","./modelo-importacao.csv"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE_NAME).then(cache=>Promise.allSettled(APP_SHELL.map(u=>cache.add(u)))).then(()=>self.skipWaiting())));
 self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE_NAME).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener("fetch",event=>{

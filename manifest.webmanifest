@@ -1,18 +1,1 @@
-{
-  "name": "PokéColeção",
-  "short_name": "PokéColeção",
-  "description": "Organize sua coleção Pokémon TCG.",
-  "start_url": "./",
-  "scope": "./",
-  "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
-  "icons": [
-    {
-      "src": "icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
-  ]
-}
+{"background_color":"#ffffff","description":"Organize sua coleção Pokémon TCG.","display":"standalone","icons":[{"purpose":"any","sizes":"76x76","src":"icon-76x76.png","type":"image/png"},{"purpose":"any","sizes":"192x192","src":"icon-192x192.png","type":"image/png"},{"purpose":"any maskable","sizes":"512x512","src":"icon-512x512.png","type":"image/png"}],"name":"PokéColeção","scope":"./","short_name":"PokéColeção","start_url":"./","theme_color":"#ffffff"}
