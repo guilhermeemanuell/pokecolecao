@@ -989,7 +989,7 @@ function renderValue(){
   listEl.innerHTML=rows.map(c=>{
     const q=Number(c.quantity)||1;
     const priced=withPrice(c);
-    return `<div class="value-row"><div class="value-row-main"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.setName||"")} · ${escapeHtml(formatCardNumber(c)||"")} · ${q}x</span></div><div class="value-row-price"><span>${priced?money(c.referencePrice):"Sem cotação"}</span><b>${priced?money(Number(c.referencePrice)*q):"—"}</b></div></div>`;
+    return `<div class="value-row" data-key="${escapeAttr(itemKey(c))}" tabindex="0" role="button" aria-label="Ver detalhes de ${escapeAttr(c.name)}">${c.image?`<img class="value-row-thumb" src="${escapeAttr(c.image)}" alt="" loading="lazy">`:`<span class="value-row-thumb value-row-noimg">▧</span>`}<div class="value-row-main"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.setName||"")} · ${escapeHtml(formatCardNumber(c)||"")} · ${q}x</span></div><div class="value-row-price"><b>${priced?money(Number(c.referencePrice)*q):"—"}</b></div></div>`;
   }).join("")+`<p class="hint">Cartas sem cotação: ${unquoted.length.toLocaleString("pt-BR")} diferentes (${unquotedUnits.toLocaleString("pt-BR")} unidades) não entram no total.</p>`;
 }
 // v26: filtros de raridade. A chave é a raridade do TCGdex normalizada
@@ -1119,6 +1119,23 @@ $("collection-grid").addEventListener("keydown",e=>{
 });
 $("collection-search").addEventListener("input",renderCollection);
 $("collection-filter").addEventListener("change",renderCollection);
+// v32: liga a linha de "Valor por carta" à carta registrada na coleção —
+// tocar na linha abre a ficha da carta (em tela cheia no celular).
+function openValueRow(rowEl){
+  if(!rowEl)return;
+  const item=collection.find(c=>itemKey(c)===rowEl.dataset.key);
+  if(item)openItemDetails(item);
+}
+$("value-list").addEventListener("click",e=>{
+  const rowEl=e.target.closest(".value-row");if(!rowEl)return;
+  openValueRow(rowEl);
+});
+$("value-list").addEventListener("keydown",e=>{
+  if(e.key!=="Enter"&&e.key!==" ")return;
+  const rowEl=e.target.closest(".value-row");if(!rowEl)return;
+  e.preventDefault();
+  openValueRow(rowEl);
+});
 
 async function startCamera(){
   try{

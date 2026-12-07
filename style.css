@@ -324,13 +324,19 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 .tile-attack{color:#4b5563;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .value-summary{margin-bottom:18px}
 .value-list{display:grid;gap:9px}
-.value-row{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-.value-row-main{display:grid;gap:3px;min-width:0}
+/* v32: a linha de "Valor por carta" tem uma miniatura da carta antes do
+   nome, é clicável (abre a ficha) e mostra só o valor total em verde,
+   maior. O preenchimento vertical foi reduzido para a miniatura (36×50)
+   quase não aumentar a altura da linha. */
+.value-row{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 14px;cursor:pointer;transition:border-color .15s,background .15s}
+.value-row:hover{border-color:#cbd5e1;background:#fbfbfc}
+.value-row-thumb{width:36px;height:50px;object-fit:cover;border-radius:4px;flex:0 0 auto;background:#f7f8fa}
+.value-row-noimg{display:grid;place-items:center;font-size:18px;color:#9ca3af}
+.value-row-main{display:grid;gap:3px;min-width:0;flex:1}
 .value-row-main strong{font-size:12px}
 .value-row-main span{font-size:10px;color:var(--muted)}
 .value-row-price{display:grid;text-align:right;gap:2px;white-space:nowrap}
-.value-row-price span{font-size:10px;color:var(--muted)}
-.value-row-price b{font-size:13px;color:var(--green)}
+.value-row-price b{font-size:17px;color:var(--green)}
 .value-note{margin-top:16px}
 .value-note a{color:var(--yellow-dark);text-decoration:none}
 @media(max-width:680px){.detail-grid{grid-template-columns:1fr}.tile-details{flex-wrap:wrap}}
