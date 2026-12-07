@@ -52,6 +52,12 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 .pokeball-art{width:104px;height:104px;border-radius:50%;border:9px solid #d9dce2;background:linear-gradient(#e95b60 0 46%,#222832 46% 54%,#e8e9ed 54%);position:relative;opacity:.9;transform:rotate(-18deg);box-shadow:0 12px 40px #00000014}
 .pokeball-art:before{content:"";position:absolute;left:50%;top:50%;width:30px;height:30px;border-radius:50%;transform:translate(-50%,-50%);background:#e8e9ed;border:7px solid #222832}
 .stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin:20px 0 36px}
+/* v31: na Valorização os 4 cartões ficam na mesma linha no computador —
+   Valor total estimado, Carta mais valiosa, Com cotação e Sem cotação.
+   A descrição pode quebrar em duas linhas. */
+.value-summary{grid-template-columns:repeat(4,minmax(0,1fr))}
+.value-summary .stat-label{line-height:1.35}
+.value-summary .stat-foot{line-height:1.5}
 .stat-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:19px 20px;min-height:126px}
 .stat-card.featured{background:#fffbeb;border-color:#f0d48a}
 .stat-label{font-size:12px;color:#6b7280}
@@ -193,6 +199,9 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
   .stats-grid{grid-template-columns:1fr 1fr;gap:9px;margin:14px 0 28px}
   .stat-card{padding:14px;min-height:108px}
   .stat-value{font-size:24px}
+  /* v31: na Valorização, 2 cartões por linha no celular e o valor menor
+     para caber (ex.: R$ 12.345,67) na metade da largura. */
+  .value-summary .stat-value{font-size:19px}
   .stat-label{font-size:11px}
   .stat-foot{font-size:10px}
   .section-heading h3{font-size:15px}
@@ -212,7 +221,7 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
   .search-input{width:100%;min-width:0;flex:1}
   .select-input{min-width:112px}
   .app-footer{font-size:9px;gap:8px}
-  .mobile-nav{position:fixed;z-index:10;display:grid;grid-template-columns:repeat(5,1fr);bottom:0;left:0;right:0;background:#ffffff;border-top:1px solid #e3e6ea;padding:8px 5px max(8px,env(safe-area-inset-bottom));backdrop-filter:blur(14px)}
+  .mobile-nav{position:fixed;z-index:10;display:grid;grid-template-columns:repeat(4,1fr);bottom:0;left:0;right:0;background:#ffffff;border-top:1px solid #e3e6ea;padding:8px 5px max(8px,env(safe-area-inset-bottom));backdrop-filter:blur(14px)}
   .mobile-nav button{border:0;background:transparent;color:#6b7280;display:grid;justify-items:center;gap:3px;font-size:9px;padding:5px}
   .mobile-nav button span{font-size:18px}
   .mobile-nav button.active{color:var(--yellow-dark)}
@@ -314,11 +323,6 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 .tile-hp{color:#92400e;font-weight:800;background:#fef3c7;padding:4px 7px;border-radius:7px;white-space:nowrap}
 .tile-attack{color:#4b5563;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .value-summary{margin-bottom:18px}
-.value-top{margin-bottom:18px}
-.value-top-card{background:#fffbeb;border:1px solid #f0d48a;border-radius:16px;padding:16px 18px;display:grid;gap:4px}
-.value-top-card span{font-size:11px;color:#6b7280}
-.value-top-card strong{font-size:15px}
-.value-top-card b{font-size:20px;color:var(--green)}
 .value-list{display:grid;gap:9px}
 .value-row{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 .value-row-main{display:grid;gap:3px;min-width:0}
@@ -361,7 +365,7 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
   .tile-image{height:auto}
   .dialog-card{flex-direction:column}
   .dialog-card img{width:160px;max-height:230px;margin:0 auto}
-  .mobile-nav{grid-template-columns:repeat(5,1fr)}
+  .mobile-nav{grid-template-columns:repeat(4,1fr)}
   .mobile-nav button{font-size:8px}
   .mobile-nav button span{font-size:16px}
   body.camera-fullscreen .candidate img{width:72px;height:100px}

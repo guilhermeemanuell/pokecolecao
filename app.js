@@ -582,7 +582,7 @@ async function requestMyp(url,options={}){
 function navigate(page){
   document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===`page-${page}`));
   document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
-  const titles={home:"Visão geral",scanner:"Leitor de cartas",collection:"Minha coleção",value:"Valorização",admin:"Administração"};
+  const titles={collection:"Minha coleção",scanner:"Leitor de cartas",value:"Valorização",admin:"Administração"};
   $("page-title").textContent=titles[page]||"PokéColeção";
   if(page!=="scanner") stopCamera();
   if(page==="collection") renderCollection();
@@ -591,13 +591,13 @@ function navigate(page){
 }
 document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
 
-function renderAll(){renderStats();renderRecent();renderCollection();renderValue()}
+function renderAll(){renderStats();renderCollection();renderValue()}
+// v31: a tela de início foi removida — os cartões de resumo dela (Cartas
+// cadastradas, Valor estimado, Cartas diferentes) saíram junto. O
+// renderStats agora só atualiza o subtítulo da Coleção; o resumo de
+// valores vive na tela de Valorização (renderValue).
 function renderStats(){
   const count=collection.reduce((n,c)=>n+(Number(c.quantity)||1),0);
-  $("stat-cards").textContent=count.toLocaleString("pt-BR");
-  $("stat-unique").textContent=collection.length.toLocaleString("pt-BR");
-  const values=collection.filter(c=>c.referencePrice!==null&&c.referencePrice!==undefined&&c.referencePrice!==""&&Number.isFinite(Number(c.referencePrice))).reduce((s,c)=>s+Number(c.referencePrice)*(Number(c.quantity)||1),0);
-  $("stat-value").textContent=values?money(values):"—";
   $("collection-subtitle").textContent=`${count} ${count===1?"carta":"cartas"} na sua coleção`;
 }
 function itemKey(c){return `${c.id}|${c.lang||"pt-br"}|${c.condition||""}`}
@@ -963,7 +963,7 @@ function openItemDetails(item){
 }
 // Página Valorização: total só com cartas cotadas, contagem com/sem cotação, carta mais valiosa e lista por carta.
 function renderValue(){
-  const totalEl=$("value-total"),quotedEl=$("value-quoted"),unquotedEl=$("value-unquoted"),topEl=$("value-top"),listEl=$("value-list");
+  const totalEl=$("value-total"),quotedEl=$("value-quoted"),unquotedEl=$("value-unquoted"),listEl=$("value-list");
   if(!totalEl||!listEl)return;
   const withPrice=c=>c.referencePrice!==null&&c.referencePrice!==undefined&&c.referencePrice!==""&&Number.isFinite(Number(c.referencePrice));
   const quoted=collection.filter(withPrice);
@@ -975,8 +975,12 @@ function renderValue(){
   const quotedUnits=quoted.reduce((s,c)=>s+(Number(c.quantity)||1),0);
   const unquotedUnits=unquoted.reduce((s,c)=>s+(Number(c.quantity)||1),0);
   const foot=$("value-quoted-foot");if(foot)foot.textContent=`${quotedUnits.toLocaleString("pt-BR")} ${quotedUnits===1?"unidade":"unidades"} com preço registrado`;
+  // v31: "Carta mais valiosa" agora é o 2º cartão da linha de resumo
+  // (preço unitário no valor, nome e coleção na descrição).
   const top=[...quoted].sort((a,b)=>Number(b.referencePrice)-Number(a.referencePrice))[0];
-  topEl.innerHTML=top?`<article class="value-top-card"><span>Carta mais valiosa (preço unitário)</span><strong>${escapeHtml(top.name)}</strong><span>${escapeHtml(top.setName||"")} · ${escapeHtml(formatCardNumber(top)||"")}</span><b>${money(top.referencePrice)}</b></article>`:"";
+  const topPriceEl=$("value-top-price"),topNameEl=$("value-top-name");
+  if(topPriceEl)topPriceEl.textContent=top?money(top.referencePrice):"—";
+  if(topNameEl)topNameEl.textContent=top?`${top.name}${top.setName?` · ${top.setName}`:""}`:"Nenhuma carta com cotação";
   if(!collection.length){
     listEl.innerHTML=`<div class="empty-state"><div class="empty-icon">▧</div><strong>Nenhuma carta por enquanto</strong><span>Leia sua primeira carta para começar a valorização.</span></div>`;
     return;
@@ -987,11 +991,6 @@ function renderValue(){
     const priced=withPrice(c);
     return `<div class="value-row"><div class="value-row-main"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.setName||"")} · ${escapeHtml(formatCardNumber(c)||"")} · ${q}x</span></div><div class="value-row-price"><span>${priced?money(c.referencePrice):"Sem cotação"}</span><b>${priced?money(Number(c.referencePrice)*q):"—"}</b></div></div>`;
   }).join("")+`<p class="hint">Cartas sem cotação: ${unquoted.length.toLocaleString("pt-BR")} diferentes (${unquotedUnits.toLocaleString("pt-BR")} unidades) não entram no total.</p>`;
-}
-function renderRecent(){
-  const items=[...collection].sort((a,b)=>b.addedAt-a.addedAt).slice(0,4);
-  $("recent-grid").innerHTML=items.length?items.map(tile).join(""):`<div class="empty-state"><div class="empty-icon">▧</div><strong>Sua coleção começa aqui</strong><span>Leia sua primeira carta para adicioná-la.</span><button class="primary-btn" data-page="scanner">Abrir leitor</button></div>`;
-  $("recent-grid").querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
 }
 // v26: filtros de raridade. A chave é a raridade do TCGdex normalizada
 // (details.rarity, em inglês); o rótulo é o usado pelo Guilherme. "Rara
@@ -1116,12 +1115,6 @@ $("collection-grid").addEventListener("keydown",e=>{
   if(e.key!=="Enter"&&e.key!==" ")return;
   const tileEl=e.target.closest(".card-tile");if(!tileEl||e.target.closest("input,select,button,a"))return;
   e.preventDefault();
-  const item=collection.find(c=>itemKey(c)===tileEl.dataset.key);if(item)openItemDetails(item);
-});
-$("recent-grid").addEventListener("click",e=>{
-  // v15: qualquer parte do tile (imagem incluída) abre a ficha da carta.
-  if(e.target.closest("a,button,input,select"))return;
-  const tileEl=e.target.closest(".card-tile");if(!tileEl)return;
   const item=collection.find(c=>itemKey(c)===tileEl.dataset.key);if(item)openItemDetails(item);
 });
 $("collection-search").addEventListener("input",renderCollection);
@@ -2096,13 +2089,13 @@ function showRemoteBanner(remoteData,remoteUpdatedMs){
   pendingRemoteMeta={data:remoteData,updatedMs:remoteUpdatedMs};
   const count=Array.isArray(remoteData.collection)?remoteData.collection.length:0;
   const text=`Há uma versão mais recente no GitHub (${count} ${count===1?"carta":"cartas"}, ${fmtDateTime(remoteUpdatedMs)}${remoteData.device?` · aparelho: ${remoteData.device}`:""}). Baixar agora?`;
-  ["sync-banner-home","sync-banner-collection"].forEach(id=>{
+  ["sync-banner-collection"].forEach(id=>{
     const b=$(id);if(!b)return;
     const t=b.querySelector(".sync-banner-text");if(t)t.textContent=text;
     b.classList.remove("hidden");
   });
 }
-function hideRemoteBanner(){["sync-banner-home","sync-banner-collection"].forEach(id=>$(id)?.classList.add("hidden"));pendingRemoteMeta=null}
+function hideRemoteBanner(){["sync-banner-collection"].forEach(id=>$(id)?.classList.add("hidden"));pendingRemoteMeta=null}
 // v14: checkRemoteOnOpen foi substituído por initAutoSync() — ao abrir o
 // app, a verificação já aplica a regra da versão mais nova (baixa, envia
 // ou mescla), em vez de só mostrar o aviso. O banner de "versão mais
