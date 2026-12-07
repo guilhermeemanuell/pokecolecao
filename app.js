@@ -481,7 +481,7 @@ async function runCsvImport(recognized,unrecognized,totalRows){
   for(let i=0;i<recognized.length;i+=4){
     csvStatus(`Buscando dados ${Math.min(i+4,recognized.length)}/${recognized.length}…`);
     const chunk=await Promise.all(recognized.slice(i,i+4).map(async r=>{
-      const det=await fetchCardDetail(API_EN,r.entry.id)||await fetchCardDetail(API_PTBR,r.entry.id);
+      const det=await fetchBestDetail(r.entry.id);
       return {...r,detail:det};
     }));
     detailed.push(...chunk);
@@ -540,7 +540,7 @@ async function runCsvLivePrices(items){
       if(best&&min!=null){
         item.referencePrice=Number(min);item.referenceAvgPrice=best.avg??null;
         item.mypInternalCode=best.raw?.internal_code??null;item.mypCardCode=best.raw?.card_code??null;item.mypEditionCode=best.raw?.edition_code??null;
-        item.priceUpdatedAt=Date.now();item.priceSource=lastMypViaProxy?"MYP Cards (proxy Cloudflare)":"MYP Cards";
+        item.priceUpdatedAt=Date.now();item.priceSource=lastMypViaProxy?"MYP Cards (intermediário Cloudflare)":"MYP Cards";
         saveCollection();
       }
     }catch{/* mantém “Sem cotação”; tente de novo depois */}
@@ -582,7 +582,7 @@ async function requestMyp(url,options={}){
 function navigate(page){
   document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===`page-${page}`));
   document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
-  const titles={home:"Visão geral",scanner:"Scanner",collection:"Minha coleção",value:"Valorização",admin:"Administração"};
+  const titles={home:"Visão geral",scanner:"Leitor de cartas",collection:"Minha coleção",value:"Valorização",admin:"Administração"};
   $("page-title").textContent=titles[page]||"PokéColeção";
   if(page!=="scanner") stopCamera();
   if(page==="collection") renderCollection();
@@ -606,33 +606,217 @@ function tile(c,editable){
   const img=c.image?`<img class="zoomable" data-zoom="${escapeAttr(c.image)}" src="${escapeAttr(c.image)}" alt="${escapeAttr(c.name)}" loading="lazy">`:`<span class="tile-no-image">▧</span>`;
   const hasPrice=c.referencePrice!==null&&c.referencePrice!==undefined&&c.referencePrice!==""&&Number.isFinite(Number(c.referencePrice));
   const price=hasPrice?money(c.referencePrice):"Sem cotação";
-  const source=hasPrice&&c.priceSource&&c.priceSource.startsWith("MYP Cards")?`<a class="tile-source" href="https://mypcards.com" target="_blank" rel="noopener">Fonte: MYP Cards${c.priceSource.includes("GitHub Actions")?" (via GitHub Actions)":c.priceSource.includes("proxy")?" (ao vivo, via proxy)":""} ↗</a>`:"";
+  const source=hasPrice&&c.priceSource&&c.priceSource.startsWith("MYP Cards")?`<a class="tile-source" href="https://mypcards.com" target="_blank" rel="noopener">Fonte: MYP Cards${c.priceSource.includes("GitHub Actions")?" (via GitHub Actions)":c.priceSource.includes("proxy")?" (ao vivo, via intermediário)":""} ↗</a>`:"";
   const d=c.details||null;
   const firstAttack=d&&Array.isArray(d.attacks)&&d.attacks.length?d.attacks[0]:null;
-  const detailsLine=d?`<div class="tile-details"><span class="tile-hp">${d.hp!=null?`HP ${escapeHtml(d.hp)}`:"Sem HP"}</span>${firstAttack?`<span class="tile-attack" title="${escapeAttr(firstAttack.name)}">${escapeHtml(firstAttack.name)}${firstAttack.damage!=null&&firstAttack.damage!==""?` · ${escapeHtml(firstAttack.damage)}`:""}</span>`:`<span class="tile-attack">Sem ataque registrado</span>`}</div>`:"";
+  const detailsLine=d?`<div class="tile-details"><span class="tile-hp">${(()=>{const m=nkey(d.category).includes("pokemon")?specialMechanic(c.name,d):null;return m?`<b class="tile-mech">${escapeHtml(m)}</b> `:""})()}${d.hp!=null?`PS ${escapeHtml(d.hp)}`:escapeHtml(trCategory(d.category)||"Sem PS")}</span>${firstAttack?`<span class="tile-attack" title="${escapeAttr(firstAttack.name)}">${escapeHtml(firstAttack.name)}${firstAttack.damage!=null&&firstAttack.damage!==""?` · ${escapeHtml(firstAttack.damage)}`:""}</span>`:`<span class="tile-attack">${d.effect?"Carta de efeito":"Sem ataque registrado"}</span>`}</div>`:"";
   return `<article class="card-tile" data-key="${escapeAttr(itemKey(c))}" tabindex="0" role="button" aria-label="Ver detalhes de ${escapeAttr(c.name)}"><div class="tile-image">${img}</div><div class="tile-info"><strong title="${escapeAttr(c.name)}">${escapeHtml(c.name)}</strong><div class="tile-meta">${escapeHtml(c.setName||"Coleção não identificada")} · ${escapeHtml(formatCardNumber(c)||"")}</div>${detailsLine}<div class="tile-bottom">${editable?`<span class="qty-editor" data-key="${escapeAttr(itemKey(c))}"><button type="button" data-qty="-1" aria-label="Diminuir quantidade">−</button><input type="number" min="0" inputmode="numeric" value="${Number(c.quantity)||1}" aria-label="Quantidade"><button type="button" data-qty="1" aria-label="Aumentar quantidade">+</button></span>`:`<span class="tile-qty">${Number(c.quantity)||1}x</span>`}<span class="tile-price">${price}</span></div>${source}</div></article>`;
+}
+
+// v22 — Tradução e classificação das cartas -----------------------------------
+// Os dados do catálogo (TCGdex) vêm em inglês para quase todas as cartas. Aqui os
+// rótulos são traduzidos; nomes/efeitos só aparecem em português quando o
+// catálogo pt-BR tiver a carta (ver mergePtText).
+const TYPE_PT={grass:"Planta",fire:"Fogo",water:"Água",lightning:"Raios",electric:"Raios",psychic:"Psíquico",fighting:"Lutador",darkness:"Escuridão",dark:"Escuridão",metal:"Metálico",steel:"Metálico",dragon:"Dragão",colorless:"Incolor",fairy:"Fada",bug:"Inseto",ice:"Gelo",ghost:"Fantasma",rock:"Pedra",ground:"Terra",poison:"Venenoso",normal:"Normal",flying:"Voador"};
+// Grupos de tipo usados na organização da coleção (ordem fixa).
+const TYPE_GROUPS=[
+  {key:"grass",label:"Planta",note:"inclui Inseto",members:["grass","bug"]},
+  {key:"fire",label:"Fogo",members:["fire"]},
+  {key:"water",label:"Água",note:"inclui Gelo",members:["water","ice"]},
+  {key:"lightning",label:"Raios",members:["lightning","electric"]},
+  {key:"psychic",label:"Psíquico",note:"inclui Fantasma e Fada",members:["psychic","ghost","fairy"]},
+  {key:"fighting",label:"Lutador",note:"inclui Pedra e Terra",members:["fighting","rock","ground"]},
+  {key:"darkness",label:"Escuridão",note:"inclui Venenoso",members:["darkness","dark","poison"]},
+  {key:"metal",label:"Metálico",members:["metal","steel"]},
+  {key:"dragon",label:"Dragão",members:["dragon"]},
+  {key:"colorless",label:"Incolor",note:"inclui Normal e Voador",members:["colorless","normal","flying"]}
+];
+const STAGE_PT={basic:"Básico",baby:"Básico",restored:"Básico",stage1:"Estágio 1",stage2:"Estágio 2",break:"BREAK",levelup:"Nível Up",mega:"Megaevolução",vmax:"VMAX",vstar:"V-ASTRO",vunion:"V-UNIÃO"};
+const CATEGORY_PT={pokemon:"Pokémon",trainer:"Treinador",energy:"Energia"};
+const TRAINER_PT={item:"Item",supporter:"Apoiador",tool:"Ferramenta Pokémon",pokemontool:"Ferramenta Pokémon",stadium:"Estádio"};
+const ENERGY_PT={basic:"Básica",special:"Especial",normal:"Básica"};
+const ABILITY_TYPE_PT={ability:"Habilidade","poke-power":"Poké-Poder","poke-body":"Poké-Corpo",pokepower:"Poké-Poder",pokebody:"Poké-Corpo"};
+const RARITY_PT={"none":"Sem raridade","common":"Comum","uncommon":"Incomum","rare":"Rara","holo rare":"Rara Holográfica","rare holo":"Rara Holográfica","double rare":"Dupla Rara","ultra rare":"Ultra Rara","illustration rare":"Raridade Ilustração","special illustration rare":"Raridade Ilustração Especial","hyper rare":"Hiper Rara","secret rare":"Rara Secreta","rare secret":"Rara Secreta","shiny rare":"Rara Brilhante","shiny ultra rare":"Ultra Rara Brilhante","ace spec rare":"Rara ACE SPEC","amazing rare":"Rara Incrível","radiant rare":"Rara Radiante","rare holo ex":"Rara Holográfica ex","rare holo gx":"Rara Holográfica GX","rare holo v":"Rara Holográfica V","rare holo vmax":"Rara Holográfica VMAX","rare holo vstar":"Rara Holográfica V-ASTRO","rare ultra":"Ultra Rara","rare rainbow":"Rara Arco-íris","rare prime":"Rara Prime","rare break":"Rara BREAK","rare prism star":"Rara Prisma","rare ace":"Rara ACE SPEC","rare shiny":"Rara Brilhante","rare shiny gx":"Rara Brilhante GX","classic collection":"Coleção Clássica","one diamond":"1 diamante","two diamond":"2 diamantes","three diamond":"3 diamantes","four diamond":"4 diamantes","one star":"1 estrela","two star":"2 estrelas","three star":"3 estrelas","one shiny":"1 brilhante","two shiny":"2 brilhantes","crown":"Coroa","legend":"Lenda","promo":"Promocional"};
+const CONDITION_PT={NM:"Praticamente nova",LP:"Pouco usada",MP:"Moderadamente usada",HP:"Muito usada",DM:"Danificada"};
+const conditionLabel=c=>c?`${c} — ${CONDITION_PT[c]||c}`:"—";
+const nkey=v=>String(v??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9-]/g,"");
+function trType(t){const k=nkey(t);return TYPE_PT[k]||String(t||"")}
+function trStage(t){const k=nkey(t).replace(/-/g,"");return STAGE_PT[k]||String(t||"")}
+function trCategory(t){const k=nkey(t);return CATEGORY_PT[k]||(k==="treinador"?"Treinador":k==="energia"?"Energia":String(t||""))}
+function trRarity(t){const k=String(t||"").trim().toLowerCase();return RARITY_PT[k]||String(t||"")}
+function trAbilityType(t){const k=String(t||"").trim().toLowerCase();return ABILITY_TYPE_PT[k]||ABILITY_TYPE_PT[nkey(t)]||String(t||"")}
+function trCost(list){return (list||[]).map(trType).join(" · ")}
+// Mescla textos (nome, ataques, habilidades, descrição) do catálogo pt-BR sobre o detalhe EN, quando existirem.
+function mergePtText(en,pt){
+  if(!en||!pt)return en||pt||null;
+  const out={...en};
+  if(pt.name)out.name=pt.name;
+  if(pt.description)out.description=pt.description;
+  if(pt.effect)out.effect=pt.effect;
+  if(Array.isArray(en.attacks)&&Array.isArray(pt.attacks)){out.attacks=en.attacks.map((a,i)=>{const p=pt.attacks[i];return p?{...a,name:p.name||a.name,effect:p.effect||a.effect}:a})}
+  if(Array.isArray(en.abilities)&&Array.isArray(pt.abilities)){out.abilities=en.abilities.map((a,i)=>{const p=pt.abilities[i];return p?{...a,name:p.name||a.name,effect:p.effect||a.effect}:a})}
+  out._ptText=true;
+  return out;
+}
+// Busca o detalhe EN (dados completos) e tenta sobrepor o texto pt-BR.
+async function fetchBestDetail(id){
+  const [en,pt]=await Promise.all([fetchCardDetail(API_EN,id),fetchCardDetail(API_PTBR,id)]);
+  return mergePtText(en,pt);
+}
+// Mecânica especial: devolve o rótulo (ex.: "ex", "Tera", "V", "VMAX", "V-ASTRO", "GX", "Megaevolução") ou null.
+function specialMechanic(name,d){
+  const n=String(name||"").trim();
+  const stage=nkey(d?.stage).replace(/-/g,"");
+  const suffix=String(d?.suffix||"").trim();
+  const blob=[d?.description,d?.effect,...(d?.abilities||[]).map(a=>a.effect),...(d?.attacks||[]).map(a=>a.effect)].join(" ");
+  if(stage==="mega"||/^(mega|m)\s.+/i.test(n)&&/\bex\b/i.test(n)||/^mega\s/i.test(n))return "Megaevolução";
+  if(stage==="vmax"||/\bVMAX\b/.test(n)||/^VMAX$/i.test(suffix))return "VMAX";
+  if(stage==="vstar"||/\bV-?(STAR|ASTRO)\b/i.test(n)||/^V-?(STAR|ASTRO)$/i.test(suffix))return "V-ASTRO";
+  if(stage==="vunion"||/V-?UNI(ON|ÃO)/i.test(n)||/^V-?UNION$/i.test(suffix))return "V-UNIÃO";
+  if(/\bTAG TEAM\b/i.test(n)||/TAG TEAM/i.test(suffix))return "TAG TEAM";
+  if(/\bGX\b/.test(n)||/^GX$/i.test(suffix))return "GX";
+  if(/\bV$/.test(n)||/\bV\b(?!-)/.test(n)&&/^V$/i.test(suffix)||/^V$/i.test(suffix))return "V";
+  if(/(^|\s|-)ex$/.test(n)||/\bex\b/.test(n)){
+    return (/\bTera\b/i.test(blob)||/^Tera/i.test(suffix)||/\bTera\b/i.test(n))?"Tera":"ex";
+  }
+  if(/\bTera\b/i.test(n)||/^Tera/i.test(suffix))return "Tera";
+  if(/(^|\s|-)EX$/.test(n)||/^EX$/i.test(suffix))return "EX (antiga)";
+  if(stage==="break"||/\bBREAK\b/.test(n))return "BREAK";
+  if(stage==="levelup"||/\bLV\.?X\b/i.test(n))return "LV.X";
+  if(/◇|prism star|prisma/i.test(n+" "+suffix))return "Prisma";
+  if(/\bRadiant\b|\bRadiante\b/i.test(n))return "Radiante";
+  return null;
+}
+// Classificação usada para organizar a coleção. Retorna null em cartas ainda sem dados.
+function classifyCard(c){
+  const d=c.details;
+  if(!d)return null;
+  const cat=nkey(d.category);
+  let kind=null;
+  if(cat.includes("pokemon"))kind="pokemon";
+  else if(cat.includes("trainer")||cat.includes("treinador"))kind="trainer";
+  else if(cat.includes("energy")||cat.includes("energia"))kind="energy";
+  else if(d.hp!=null||(d.types&&d.types.length&&d.stage))kind="pokemon";
+  else if(d.trainerType)kind="trainer";
+  else if(d.energyType)kind="energy";
+  if(!kind)return null;
+  if(kind==="pokemon"){
+    const first=nkey((d.types||[])[0]);
+    const group=TYPE_GROUPS.find(g=>g.members.includes(first))||null;
+    const mech=specialMechanic(c.name,d);
+    const st=nkey(d.stage).replace(/-/g,"");
+    let sub;
+    if(mech)sub="special";
+    else if(st==="stage1")sub="stage1";
+    else if(st==="stage2")sub="stage2";
+    else sub="basic";
+    return {kind,type:group?group.key:"other",sub,mech};
+  }
+  if(kind==="trainer"){
+    const t=nkey(d.trainerType);
+    let sub="other";
+    if(t.includes("item")||t==="item")sub="item";
+    else if(t.includes("supporter")||t.includes("apoiador"))sub="supporter";
+    else if(t.includes("tool")||t.includes("ferramenta"))sub="tool";
+    else if(t.includes("stadium")||t.includes("estadio"))sub="stadium";
+    return {kind,sub};
+  }
+  const e=nkey(d.energyType);
+  return {kind,sub:(e.includes("special")||e.includes("especial"))?"special":"basic"};
+}
+// Estrutura da organização (a ordem aqui é a ordem na tela; grupos vazios não são exibidos).
+const POKEMON_SUBS=[["basic","Básico"],["stage1","Estágio 1"],["stage2","Estágio 2"],["special","Mecânicas Especiais"]];
+const TRAINER_SUBS=[["item","Itens"],["supporter","Apoiadores"],["tool","Ferramentas Pokémon"],["stadium","Estádios"],["other","Outros Treinadores"]];
+const ENERGY_SUBS=[["basic","Básicas"],["special","Especiais"]];
+const collapsedGroups=new Set();
+const unitsOf=list=>list.reduce((n,c)=>n+(Number(c.quantity)||1),0);
+const countLabel=n=>`${n} ${n===1?"carta":"cartas"}`;
+function renderGroupedCollection(items){
+  const buckets={pokemon:{},trainer:{},energy:{}},unclassified=[];
+  for(const c of items){
+    const k=classifyCard(c);
+    if(!k){unclassified.push(c);continue}
+    if(k.kind==="pokemon"){((buckets.pokemon[k.type]??={})[k.sub]??=[]).push(c)}
+    else ((buckets[k.kind][k.sub]??=[])).push(c);
+  }
+  const grid=list=>`<div class="card-grid">${list.map(c=>tile(c,true)).join("")}</div>`;
+  const sub=(label,list,lvl,path="")=>list&&list.length?`<details class="cat-sub cat-l${lvl}" data-k="${escapeAttr(path+"/"+label)}"${collapsedGroups.has(path+"/"+label)?"":" open"}><summary><span>${escapeHtml(label)}</span><em>${countLabel(unitsOf(list))}</em></summary>${grid(list)}</details>`:"";
+  let html="";
+  // Pokémon
+  const pokeTypes=[...TYPE_GROUPS.map(g=>({key:g.key,label:g.label})),{key:"other",label:"Tipo não identificado"}];
+  let pokeHtml="",pokeTotal=0;
+  for(const t of pokeTypes){
+    const b=buckets.pokemon[t.key];if(!b)continue;
+    const all=Object.values(b).flat();if(!all.length)continue;
+    pokeTotal+=unitsOf(all);
+    const inner=POKEMON_SUBS.map(([k,l])=>sub(l,b[k],3,"P/"+t.label)).join("");
+    pokeHtml+=`<details class="cat-sub cat-l2" data-k="P/${escapeAttr(t.label)}"${collapsedGroups.has("P/"+t.label)?"":" open"}><summary><span>${escapeHtml(t.label)}</span><em>${countLabel(unitsOf(all))}</em></summary>${inner}</details>`;
+  }
+  if(pokeHtml)html+=`<details class="cat-sub cat-l1" data-k="Pokémon"${collapsedGroups.has("Pokémon")?"":" open"}><summary><span>Pokémon</span><em>${countLabel(pokeTotal)}</em></summary>${pokeHtml}</details>`;
+  // Treinador
+  const tAll=Object.values(buckets.trainer).flat();
+  if(tAll.length)html+=`<details class="cat-sub cat-l1" data-k="Treinador"${collapsedGroups.has("Treinador")?"":" open"}><summary><span>Treinador</span><em>${countLabel(unitsOf(tAll))}</em></summary>${TRAINER_SUBS.map(([k,l])=>sub(l,buckets.trainer[k],2,"T")).join("")}</details>`;
+  // Energia
+  const eAll=Object.values(buckets.energy).flat();
+  if(eAll.length)html+=`<details class="cat-sub cat-l1" data-k="Energia"${collapsedGroups.has("Energia")?"":" open"}><summary><span>Energia</span><em>${countLabel(unitsOf(eAll))}</em></summary>${ENERGY_SUBS.map(([k,l])=>sub(l,buckets.energy[k],2,"E")).join("")}</details>`;
+  // Cartas ainda sem dados do catálogo (só aparece se existirem)
+  if(unclassified.length)html+=`<details class="cat-sub cat-l1" open><summary><span>Sem classificação</span><em>${countLabel(unitsOf(unclassified))}</em></summary><p class="hint">Os dados destas cartas ainda não foram carregados do catálogo. Eles são buscados automaticamente quando há conexão.</p>${grid(unclassified)}</details>`;
+  return html;
+}
+// Busca em segundo plano os dados que faltam (cartas antigas, sem classificação).
+const backfillTried=new Set();let backfillRunning=false;
+const DETAILS_VERSION=2;
+function needsBackfill(c){return c.id&&!backfillTried.has(itemKey(c))&&(!c.details||(c.details._v||1)<DETAILS_VERSION)}
+async function backfillDetails(){
+  if(backfillRunning)return;
+  const todo=collection.filter(needsBackfill);
+  if(!todo.length)return;
+  backfillRunning=true;
+  const st=$("classify-status");
+  let done=0,changed=false;
+  try{
+    for(let i=0;i<todo.length;i+=4){
+      if(st)st.textContent=`Atualizando a classificação das cartas… ${Math.min(i+4,todo.length)}/${todo.length}`;
+      await Promise.all(todo.slice(i,i+4).map(async c=>{
+        backfillTried.add(itemKey(c));
+        const full=await fetchBestDetail(c.id);
+        if(!full)return;
+        c.details=extractCardDetails(full);
+        if(!c.setName&&c.details.setName)c.setName=c.details.setName;
+        done++;changed=true;
+      }));
+    }
+  }finally{backfillRunning=false}
+  if(st)st.textContent=done?`Classificação atualizada em ${done} ${done===1?"carta":"cartas"}.`:"";
+  if(changed)saveCollection();
+  if(st&&done)setTimeout(()=>{if(st.textContent.startsWith("Classificação atualizada"))st.textContent=""},4000);
 }
 // Formata os dados completos de uma carta (detalhe TCGdex) para o diálogo e para a ficha da coleção.
 // Rótulos em pt-BR; nomes de carta/ataque/habilidade que só existem em inglês ficam em inglês, sem tradução inventada.
 function formatCardDetailsHtml(d){
   if(!d)return `<p class="detail-note">Os dados completos desta carta não foram salvos quando ela foi adicionada (versão anterior). Os dados básicos acima continuam válidos.</p>`;
   const rows=[];
-  if(d.hp!=null)rows.push(["HP",String(d.hp)]);
-  if(d.types&&d.types.length)rows.push(["Tipo",d.types.join(" · ")]);
-  if(d.stage)rows.push(["Estágio",d.stage]);
+  if(d.category)rows.push(["Categoria",trCategory(d.category)]);
+  if(d.hp!=null)rows.push(["PS (pontos de saúde)",String(d.hp)]);
+  if(d.types&&d.types.length)rows.push(["Tipo",d.types.map(trType).join(" · ")]);
+  if(d.stage)rows.push(["Estágio",trStage(d.stage)]);
+  const mech=specialMechanic(d._name,d);
+  if(mech&&nkey(d.category).includes("pokemon"))rows.push(["Mecânica especial",mech]);
+  if(d.trainerType)rows.push(["Tipo de Treinador",TRAINER_PT[nkey(d.trainerType)]||d.trainerType]);
+  if(d.energyType)rows.push(["Tipo de Energia",ENERGY_PT[nkey(d.energyType)]||d.energyType]);
   if(d.evolveFrom)rows.push(["Evolui de",d.evolveFrom]);
-  if(d.category)rows.push(["Categoria",d.category]);
-  if(d.rarity)rows.push(["Raridade",d.rarity]);
+  if(d.rarity)rows.push(["Raridade",trRarity(d.rarity)]);
   if(d.illustrator)rows.push(["Ilustrador",d.illustrator]);
-  if(d.weaknesses&&d.weaknesses.length)rows.push(["Fraqueza",d.weaknesses.map(w=>`${w.type} ${w.value}`).join(" · ")]);
-  if(d.resistances&&d.resistances.length)rows.push(["Resistência",d.resistances.map(w=>`${w.type} ${w.value}`).join(" · ")]);
+  if(d.weaknesses&&d.weaknesses.length)rows.push(["Fraqueza",d.weaknesses.map(w=>`${trType(w.type)} ${w.value}`).join(" · ")]);
+  if(d.resistances&&d.resistances.length)rows.push(["Resistência",d.resistances.map(w=>`${trType(w.type)} ${w.value}`).join(" · ")]);
   if(d.retreat!=null&&d.retreat!=="")rows.push(["Custo de recuo",String(d.retreat)]);
   const grid=rows.length?`<dl class="detail-grid">${rows.map(([k,v])=>`<div class="detail-row"><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join("")}</dl>`:"";
-  const attacks=(d.attacks||[]).length?`<div class="detail-block"><h4>Ataques</h4>${d.attacks.map(a=>`<div class="attack-item"><div class="attack-head"><strong>${escapeHtml(a.name||"Ataque")}</strong><span>${a.damage!=null&&a.damage!==""?escapeHtml(a.damage):"—"}</span></div>${a.cost&&a.cost.length?`<div class="attack-cost">Custo: ${escapeHtml(a.cost.join(" · "))}</div>`:""}${a.effect?`<p>${escapeHtml(a.effect)}</p>`:""}</div>`).join("")}</div>`:"";
-  const abilities=(d.abilities||[]).length?`<div class="detail-block"><h4>Habilidades</h4>${d.abilities.map(a=>`<div class="ability-item"><strong>${escapeHtml(a.name||"Habilidade")}</strong>${a.type?` <span class="ability-type">${escapeHtml(a.type)}</span>`:""}${a.effect?`<p>${escapeHtml(a.effect)}</p>`:""}</div>`).join("")}</div>`:"";
+  const attacks=(d.attacks||[]).length?`<div class="detail-block"><h4>Ataques</h4>${d.attacks.map(a=>`<div class="attack-item"><div class="attack-head"><strong>${escapeHtml(a.name||"Ataque")}</strong><span>${a.damage!=null&&a.damage!==""?escapeHtml(a.damage):"—"}</span></div>${a.cost&&a.cost.length?`<div class="attack-cost">Custo: ${escapeHtml(trCost(a.cost))}</div>`:""}${a.effect?`<p>${escapeHtml(a.effect)}</p>`:""}</div>`).join("")}</div>`:"";
+  const abilities=(d.abilities||[]).length?`<div class="detail-block"><h4>Habilidades</h4>${d.abilities.map(a=>`<div class="ability-item"><strong>${escapeHtml(a.name||"Habilidade")}</strong>${a.type?` <span class="ability-type">${escapeHtml(trAbilityType(a.type))}</span>`:""}${a.effect?`<p>${escapeHtml(a.effect)}</p>`:""}</div>`).join("")}</div>`:"";
+  const effect=d.effect?`<div class="detail-block"><h4>Efeito</h4><p class="detail-desc">${escapeHtml(d.effect)}</p></div>`:"";
   const desc=d.description?`<p class="detail-desc">${escapeHtml(d.description)}</p>`:"";
-  if(!grid&&!attacks&&!abilities&&!desc)return `<section class="card-details" aria-label="Dados completos da carta"><p class="detail-note">O catálogo não retornou dados completos para esta carta.</p></section>`;
-  return `<section class="card-details" aria-label="Dados completos da carta">${grid}${attacks}${abilities}${desc}</section>`;
+  if(!grid&&!attacks&&!abilities&&!effect&&!desc)return `<section class="card-details" aria-label="Dados completos da carta"><p class="detail-note">O catálogo não retornou dados completos para esta carta.</p></section>`;
+  return `<section class="card-details" aria-label="Dados completos da carta">${grid}${attacks}${abilities}${effect}${desc}</section>`;
 }
 function extractCardDetails(card){
   if(!card)return null;
@@ -642,6 +826,12 @@ function extractCardDetails(card){
     stage:card.stage||null,
     evolveFrom:card.evolveFrom||null,
     category:card.category||null,
+    trainerType:card.trainerType||null,
+    energyType:card.energyType||null,
+    suffix:card.suffix||null,
+    effect:card.effect||null,
+    _name:card.name||null,
+    _v:DETAILS_VERSION,
     attacks:Array.isArray(card.attacks)?card.attacks.map(a=>({cost:Array.isArray(a.cost)?a.cost:[],name:a.name||"",damage:a.damage??"",effect:a.effect||""})):[],
     abilities:Array.isArray(card.abilities)?card.abilities.map(a=>({name:a.name||"",effect:a.effect||"",type:a.type||""})):[],
     weaknesses:Array.isArray(card.weaknesses)?card.weaknesses.map(w=>({type:w.type||"",value:w.value||""})):[],
@@ -679,7 +869,7 @@ function applyDetailsQuote(item){
   item.mypCardCode=selectedMypPrice.card_code??null;
   item.mypEditionCode=selectedMypPrice.edition_code??null;
   item.priceUpdatedAt=selectedMypPrice._ghUpdatedAtMs||Date.now();
-  item.priceSource=selectedMypPrice._gh?"MYP Cards (GitHub Actions)":selectedMypPrice._proxy?"MYP Cards (proxy Cloudflare)":"MYP Cards";
+  item.priceSource=selectedMypPrice._gh?"MYP Cards (GitHub Actions)":selectedMypPrice._proxy?"MYP Cards (intermediário Cloudflare)":"MYP Cards";
   saveCollection();
   const pv=$("details-price-value");if(pv)pv.innerHTML=detailsPriceHtml(item);
   return true;
@@ -695,10 +885,10 @@ function openItemDetails(item){
     :item.id?`<div id="details-loading" class="card-details"><p class="detail-note">Carregando características…</p></div>`
     :`<div class="card-details"><p class="detail-note">Os dados completos desta carta não estavam salvos (versão antiga ou importação sem detalhe). Os dados básicos acima continuam válidos.</p></div>`;
   $("dialog-content").innerHTML=`<form method="dialog" class="dialog-top"><span>${escapeHtml(item.name)}</span><button class="icon-btn" aria-label="Fechar">✕</button></form>
-  <div class="dialog-card details-layout">${image?`<div class="details-img-wrap"><img src="${escapeAttr(image)}" alt="${escapeAttr(item.name)}"><button class="secondary-btn details-zoom-btn" id="details-zoom" type="button">Ampliar imagem</button></div>`:""}<div class="dialog-fields"><div class="detail-summary"><span><strong>Coleção</strong>${escapeHtml(item.setName||"—")}</span><span><strong>Número</strong>${escapeHtml(formatCardNumber(item)||"—")}</span><span><strong>Idioma</strong>${escapeHtml(langLabel)}</span><span><strong>Conservação</strong>${escapeHtml(item.condition||"—")}</span><span><strong>Quantidade</strong>${Number(item.quantity)||1}x</span><span><strong>Adicionada em</strong>${escapeHtml(added)}</span><span><strong>Preço de referência</strong><span id="details-price-value">${detailsPriceHtml(item)}</span></span></div></div></div>
+  <div class="dialog-card details-layout">${image?`<div class="details-img-wrap"><img src="${escapeAttr(image)}" alt="${escapeAttr(item.name)}"><button class="secondary-btn details-zoom-btn" id="details-zoom" type="button">Ampliar imagem</button></div>`:""}<div class="dialog-fields"><div class="detail-summary"><span><strong>Coleção</strong>${escapeHtml(item.setName||"—")}</span><span><strong>Número</strong>${escapeHtml(formatCardNumber(item)||"—")}</span><span><strong>Idioma</strong>${escapeHtml(langLabel)}</span><span><strong>Conservação</strong>${escapeHtml(conditionLabel(item.condition))}</span><span><strong>Quantidade</strong>${Number(item.quantity)||1}x</span><span><strong>Adicionada em</strong>${escapeHtml(added)}</span><span><strong>Preço de referência</strong><span id="details-price-value">${detailsPriceHtml(item)}</span></span></div></div></div>
   <div id="details-body">${detailsHtml}</div>
   <section class="myp-quote-box hidden" id="details-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Toque em “Buscar cotação” para consultar.</div><div id="myp-price-results"></div><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
-  <div class="myp-quote-box hidden" id="details-edit-box"><div class="myp-quote-heading"><strong>Editar carta</strong></div><div class="dialog-fields"><label>Quantidade<input id="details-edit-qty" type="number" min="0" value="${Number(item.quantity)||1}"></label><label>Conservação<select id="details-edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option${c===(item.condition||"NM")?" selected":""}>${c}</option>`).join("")}</select></label><label>Preço manual (R$, opcional — em branco mantém o atual)<input id="details-edit-manual" inputmode="decimal" placeholder="ex.: 12,50"></label></div><div class="dialog-actions"><button class="secondary-btn" id="details-edit-cancel" type="button">Cancelar</button><button class="primary-btn" id="details-edit-save" type="button">Salvar alterações</button></div></div>
+  <div class="myp-quote-box hidden" id="details-edit-box"><div class="myp-quote-heading"><strong>Editar carta</strong></div><div class="dialog-fields"><label>Quantidade<input id="details-edit-qty" type="number" min="0" value="${Number(item.quantity)||1}"></label><label>Conservação<select id="details-edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}"${c===(item.condition||"NM")?" selected":""}>${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label><label>Preço manual (R$, opcional — em branco mantém o atual)<input id="details-edit-manual" inputmode="decimal" placeholder="ex.: 12,50"></label></div><div class="dialog-actions"><button class="secondary-btn" id="details-edit-cancel" type="button">Cancelar</button><button class="primary-btn" id="details-edit-save" type="button">Salvar alterações</button></div></div>
   <div class="dialog-actions details-actions"><button class="secondary-btn" id="details-quote" type="button">Buscar cotação</button><button class="secondary-btn" id="details-edit" type="button">Editar</button><button class="secondary-btn danger-btn" id="details-remove" type="button">Remover carta</button><button class="primary-btn" id="close-details" type="button">Fechar</button></div>`;
   const dlg=$("card-dialog");
   if(dlg.open)dlg.close();
@@ -737,8 +927,7 @@ function openItemDetails(item){
   // Carta sem detalhes salvos: busca o detalhe no TCGdex ao abrir a ficha.
   if(!d0&&item.id){
     (async()=>{
-      const en=await fetchCardDetail(API_EN,item.id);
-      const full=en||await fetchCardDetail(API_PTBR,item.id);
+      const full=await fetchBestDetail(item.id);
       if(token!==detailsFetchToken)return;
       if(!full){const el=$("details-loading");if(el)el.outerHTML=`<div class="card-details"><p class="detail-note">Não foi possível carregar os dados completos desta carta no catálogo. Os dados básicos acima continuam válidos.</p></div>`;return}
       const d=extractCardDetails(full);
@@ -768,7 +957,7 @@ function renderValue(){
   const top=[...quoted].sort((a,b)=>Number(b.referencePrice)-Number(a.referencePrice))[0];
   topEl.innerHTML=top?`<article class="value-top-card"><span>Carta mais valiosa (preço unitário)</span><strong>${escapeHtml(top.name)}</strong><span>${escapeHtml(top.setName||"")} · ${escapeHtml(formatCardNumber(top)||"")}</span><b>${money(top.referencePrice)}</b></article>`:"";
   if(!collection.length){
-    listEl.innerHTML=`<div class="empty-state"><div class="empty-icon">▧</div><strong>Nenhuma carta por enquanto</strong><span>Escaneie sua primeira carta para começar a valorização.</span></div>`;
+    listEl.innerHTML=`<div class="empty-state"><div class="empty-icon">▧</div><strong>Nenhuma carta por enquanto</strong><span>Leia sua primeira carta para começar a valorização.</span></div>`;
     return;
   }
   const rows=[...collection].sort((a,b)=>(Number(b.referencePrice)||0)-(Number(a.referencePrice)||0));
@@ -780,7 +969,7 @@ function renderValue(){
 }
 function renderRecent(){
   const items=[...collection].sort((a,b)=>b.addedAt-a.addedAt).slice(0,4);
-  $("recent-grid").innerHTML=items.length?items.map(tile).join(""):`<div class="empty-state"><div class="empty-icon">▧</div><strong>Sua coleção começa aqui</strong><span>Escaneie sua primeira carta para adicioná-la.</span><button class="primary-btn" data-page="scanner">Abrir scanner</button></div>`;
+  $("recent-grid").innerHTML=items.length?items.map(tile).join(""):`<div class="empty-state"><div class="empty-icon">▧</div><strong>Sua coleção começa aqui</strong><span>Leia sua primeira carta para adicioná-la.</span><button class="primary-btn" data-page="scanner">Abrir leitor</button></div>`;
   $("recent-grid").querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
 }
 function renderCollection(){
@@ -788,7 +977,9 @@ function renderCollection(){
   let items=collection.filter(c=>`${c.name} ${c.setName||""} ${c.localId||""}`.toLocaleLowerCase("pt-BR").includes(q));
   if($("sort-collection")?.value==="name")items.sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
   else items.sort((a,b)=>b.addedAt-a.addedAt);
-  $("collection-grid").innerHTML=items.length?items.map(c=>tile(c,true)).join(""):`<div class="empty-state"><div class="empty-icon">▧</div><strong>${collection.length?"Nenhum resultado":"Nenhuma carta por enquanto"}</strong><span>${collection.length?"Tente outro termo de busca.":"Use o scanner para começar seu inventário."}</span></div>`;
+  $("collection-grid").className="collection-groups";
+  $("collection-grid").innerHTML=items.length?renderGroupedCollection(items):`<div class="empty-state"><div class="empty-icon">▧</div><strong>${collection.length?"Nenhum resultado":"Nenhuma carta por enquanto"}</strong><span>${collection.length?"Tente outro termo de busca.":"Use o leitor para começar seu inventário."}</span></div>`;
+  if(collection.some(needsBackfill))backfillDetails();
 }
 function setQuantity(key,value){
   const item=collection.find(c=>itemKey(c)===key);if(!item)return;
@@ -826,6 +1017,7 @@ $("recent-grid").addEventListener("click",e=>{
 $("collection-grid").addEventListener("change",e=>{
   const inp=e.target.closest(".qty-editor input");if(inp)setQuantity(inp.closest(".qty-editor").dataset.key,inp.value);
 });
+$("collection-grid").addEventListener("toggle",e=>{const d=e.target;if(!d.matches||!d.matches("details[data-k]"))return;if(d.open)collapsedGroups.delete(d.dataset.k);else collapsedGroups.add(d.dataset.k)},true);
 $("collection-search").addEventListener("input",renderCollection);
 $("sort-collection").addEventListener("change",renderCollection);
 
@@ -1176,7 +1368,7 @@ async function renderCandidates(ocrText,options={}){
   // os dados (HP, ataques, habilidades etc.) vêm do detalhe EN; o nome
   // pt-BR é mantido quando o candidato veio do catálogo pt-BR.
   const details=await Promise.all(selected.map(async brief=>{
-    const en=await fetchCardDetail(API_EN,brief.id);
+    const en=await fetchBestDetail(brief.id);
     if(en)return {...en,lang:brief.lang,displayName:brief.lang==="pt-br"?brief.name:en.name,numberMatch:brief.numberMatch};
     const other=await fetchCardDetail(brief.lang==="pt-br"?API_PTBR:API_EN,brief.id);
     return other?{...other,lang:brief.lang,numberMatch:brief.numberMatch}:brief;
@@ -1185,7 +1377,7 @@ async function renderCandidates(ocrText,options={}){
   // Se o usuário parou a câmera/abriu outra leitura enquanto os detalhes carregavam, não sobrescreve.
   $("candidate-list").innerHTML=details.map((c,i)=>{
     const img=c.image?c.image+"/high.webp":"";
-    return `<div class="candidate">${img?`<img class="zoomable" data-zoom="${escapeAttr(img)}" src="${escapeAttr(img)}" onerror="this.onerror=null;this.src='${escapeAttr(c.image+".png")}'" alt="">`:`<div class="candidate-noimg">▧</div>`}<div class="candidate-info"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.set?.name||"Coleção não informada")} · ${escapeHtml(c.localId||"")}</span><span>${escapeHtml(c.rarity||"Raridade não informada")}${c.numberMatch?" · Número compatível":""}</span></div><button class="secondary-btn" data-candidate="${i}">Selecionar</button></div>`}).join("");
+    return `<div class="candidate">${img?`<img class="zoomable" data-zoom="${escapeAttr(img)}" src="${escapeAttr(img)}" onerror="this.onerror=null;this.src='${escapeAttr(c.image+".png")}'" alt="">`:`<div class="candidate-noimg">▧</div>`}<div class="candidate-info"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.set?.name||"Coleção não informada")} · ${escapeHtml(c.localId||"")}</span><span>${escapeHtml(c.rarity?trRarity(c.rarity):"Raridade não informada")}${c.numberMatch?" · Número compatível":""}</span></div><button class="secondary-btn" data-candidate="${i}">Selecionar</button></div>`}).join("");
   $("candidate-list").querySelectorAll("[data-candidate]").forEach(btn=>btn.addEventListener("click",()=>openAddDialog(details[Number(btn.dataset.candidate)])));
   $("candidate-list").querySelectorAll(".candidate img.zoomable").forEach(im=>im.addEventListener("click",()=>openZoom(im.dataset.zoom||im.src,im.alt||"")));
   return hasExact;
@@ -1195,7 +1387,7 @@ function openAddDialog(card){
   selectedMypPrice=null;
   const image=(card.image||"")+"/high.webp";
   const cardDetails=extractCardDetails(card);
-  $("dialog-content").innerHTML=`<div class="dialog-card"><img class="zoomable" data-zoom="${escapeAttr(image)}" src="${escapeAttr(image)}" onerror="this.onerror=null;this.src='${escapeAttr((card.image||"")+".png")}'" alt=""><div class="dialog-fields"><label>Nome<input id="edit-name" value="${escapeAttr(card.name||"")}"></label><label>Coleção<input id="edit-set" value="${escapeAttr(card.set?.name||"")}"></label><label>Número<input id="edit-number" value="${escapeAttr(formatCardNumber(card)||card.localId||"")}"></label><label>Quantidade<input id="edit-qty" type="number" min="1" value="1"></label><label>Conservação<select id="edit-condition"><option>NM</option><option>LP</option><option>MP</option><option>HP</option><option>DM</option></select></label></div></div>
+  $("dialog-content").innerHTML=`<div class="dialog-card"><img class="zoomable" data-zoom="${escapeAttr(image)}" src="${escapeAttr(image)}" onerror="this.onerror=null;this.src='${escapeAttr((card.image||"")+".png")}'" alt=""><div class="dialog-fields"><label>Nome<input id="edit-name" value="${escapeAttr(card.name||"")}"></label><label>Coleção<input id="edit-set" value="${escapeAttr(card.set?.name||"")}"></label><label>Número<input id="edit-number" value="${escapeAttr(formatCardNumber(card)||card.localId||"")}"></label><label>Quantidade<input id="edit-qty" type="number" min="1" value="1"></label><label>Conservação<select id="edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}">${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label></div></div>
   ${formatCardDetailsHtml(cardDetails)}
   <section class="myp-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Consultando preços disponíveis…</div><button type="button" class="secondary-btn myp-search-btn" id="myp-search">Buscar cotação por nome e número</button><div id="myp-price-results"></div><label class="myp-manual">Ou informe o preço manualmente (R$)<input id="edit-manual-price" inputmode="decimal" placeholder="ex.: 12,50"></label><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
   <div class="dialog-actions"><button class="secondary-btn" id="cancel-add">Cancelar</button><button class="primary-btn" id="confirm-add">Adicionar à coleção</button></div>`;
@@ -1206,7 +1398,7 @@ function openAddDialog(card){
     const selectedLang=card.lang||"pt-br";
     const existing=collection.find(c=>c.id===id&&(c.lang||"pt-br")===selectedLang&&c.condition===$("edit-condition").value);
     const manual=parseFloat(String($("edit-manual-price")?.value||"").replace(/\./g,"").replace(",","."));
-    const quoteData=(!selectedMypPrice&&Number.isFinite(manual)&&manual>=0)?{referencePrice:manual,referenceAvgPrice:null,priceUpdatedAt:Date.now(),priceSource:"Manual",manualCheckedAt:null,manualPriceBackup:null}:selectedMypPrice?{referencePrice:selectedMypPrice.min_price??selectedMypPrice.avg_price??null,referenceAvgPrice:selectedMypPrice.avg_price??null,mypInternalCode:selectedMypPrice.internal_code??null,mypCardCode:selectedMypPrice.card_code??null,mypEditionCode:selectedMypPrice.edition_code??null,priceUpdatedAt:selectedMypPrice._ghUpdatedAtMs||Date.now(),priceSource:selectedMypPrice._gh?"MYP Cards (GitHub Actions)":selectedMypPrice._proxy?"MYP Cards (proxy Cloudflare)":"MYP Cards"}:{referencePrice:null};
+    const quoteData=(!selectedMypPrice&&Number.isFinite(manual)&&manual>=0)?{referencePrice:manual,referenceAvgPrice:null,priceUpdatedAt:Date.now(),priceSource:"Manual",manualCheckedAt:null,manualPriceBackup:null}:selectedMypPrice?{referencePrice:selectedMypPrice.min_price??selectedMypPrice.avg_price??null,referenceAvgPrice:selectedMypPrice.avg_price??null,mypInternalCode:selectedMypPrice.internal_code??null,mypCardCode:selectedMypPrice.card_code??null,mypEditionCode:selectedMypPrice.edition_code??null,priceUpdatedAt:selectedMypPrice._ghUpdatedAtMs||Date.now(),priceSource:selectedMypPrice._gh?"MYP Cards (GitHub Actions)":selectedMypPrice._proxy?"MYP Cards (intermediário Cloudflare)":"MYP Cards"}:{referencePrice:null};
     // v16: o campo Número aceita "055 / 165" — guarda o total junto com a carta.
     const parsedAdd=parseCardNumber($("edit-number").value);
     const addTotal=parsedAdd.total??setTotalOf(card);
@@ -1282,14 +1474,14 @@ async function fetchMypByName(name){
   if(!response.ok){
     if(response.status===429)throw new Error("Limite de consultas MYP Cards atingido. Aguarde um minuto.");
     if(response.status===404)return [];
-    if(response.status===403)throw new Error(viaProxy?"O MYP Cards bloqueou a consulta até pelo proxy (HTTP 403, Cloudflare). O GitHub Actions / preço manual continuam disponíveis.":"MYP Cards bloqueou a consulta a partir do navegador (HTTP 403, possivelmente Cloudflare).");
+    if(response.status===403)throw new Error(viaProxy?"O MYP Cards bloqueou a consulta até pelo intermediário (HTTP 403, Cloudflare). O GitHub Actions / preço manual continuam disponíveis.":"MYP Cards bloqueou a consulta a partir do navegador (HTTP 403, possivelmente Cloudflare).");
     throw new Error(`MYP Cards respondeu com erro HTTP ${response.status}.`);
   }
   const data=await response.json();
   // O Worker devolve {error, status} com 403/502 — mas, por segurança,
   // trata aqui também caso venha um erro embutido com status 200.
   if(data&&typeof data==="object"&&!Array.isArray(data)&&data.error){
-    if(data.status===403)throw new Error("O MYP Cards bloqueou a consulta até pelo proxy (HTTP 403, Cloudflare). O GitHub Actions / preço manual continuam disponíveis.");
+    if(data.status===403)throw new Error("O MYP Cards bloqueou a consulta até pelo intermediário (HTTP 403, Cloudflare). O GitHub Actions / preço manual continuam disponíveis.");
     throw new Error(data.error);
   }
   return extractMypProducts(data).map(mypNormalizeProduct);
@@ -1366,7 +1558,7 @@ async function lookupMypPrice(card){
     const msg=err?.message||"";
     if(/Limite/i.test(msg))status.textContent="Limite gratuito do MYP Cards atingido (10 consultas a cada 60 segundos). Aguarde a próxima liberação ou informe o preço manualmente abaixo.";
     else if(/403|Cloudflare/i.test(msg))status.textContent=msg+" Tente novamente mais tarde, ou salve a carta com preço manual ou sem cotação — nenhum preço foi gravado.";
-    else if(err instanceof TypeError)status.textContent=getProxyUrl()?"Não foi possível acessar o proxy Cloudflare (rede ou URL do Worker incorreta). Confira a URL em Administração e tente de novo — ou salve a carta com preço manual ou sem cotação.":"Não foi possível acessar o MYP Cards a partir do navegador (rede ou bloqueio CORS). A carta pode ser salva com preço manual ou sem cotação — nenhum preço foi gravado.";
+    else if(err instanceof TypeError)status.textContent=getProxyUrl()?"Não foi possível acessar o intermediário Cloudflare (rede ou endereço do Worker incorreto). Confira a URL em Administração e tente de novo — ou salve a carta com preço manual ou sem cotação.":"Não foi possível acessar o MYP Cards a partir do navegador (rede ou bloqueio CORS). A carta pode ser salva com preço manual ou sem cotação — nenhum preço foi gravado.";
     else status.textContent=msg||"Não foi possível consultar o MYP Cards.";
   }finally{if(btn)btn.disabled=false}
 }
@@ -1411,9 +1603,9 @@ function ghHeaders(token){return {"Accept":"application/vnd.github+json","Author
 function ghContentsPath(s){return s.path.split("/").filter(Boolean).map(encodeURIComponent).join("/")}
 function ghContentsUrl(s){return `https://api.github.com/repos/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.repo)}/contents/${ghContentsPath(s)}?ref=${encodeURIComponent(s.branch)}`}
 function ghErrorMessage(status,detail){
-  if(status===401)return "Token inválido ou expirado (401). Confira o token em Administração.";
-  if(status===404)return "Repositório, branch ou arquivo não encontrado (404). Confira dono, repositório, branch e caminho.";
-  if(status===403)return "Acesso negado (403): o token pode não ter permissão de Contents (leitura e escrita) nesse repositório, ou o limite da API foi atingido."+(detail?` Detalhe: ${detail}`:"");
+  if(status===401)return "Chave de acesso inválida ou expirada (401). Confira a chave em Administração.";
+  if(status===404)return "Repositório, ramificação ou arquivo não encontrado (404). Confira dono, repositório, ramificação e caminho.";
+  if(status===403)return "Acesso negado (403): a chave de acesso pode não ter permissão de “Contents” (leitura e escrita) nesse repositório, ou o limite da API foi atingido."+(detail?` Detalhe: ${detail}`:"");
   if(status===429)return "Limite da API do GitHub atingido (429). Aguarde alguns minutos e tente de novo.";
   return `GitHub respondeu HTTP ${status}. ${detail||""}`.trim();
 }
@@ -1425,7 +1617,7 @@ function decodeBase64(b64){const bin=atob(String(b64||"").replace(/\s/g,""));con
 function encodeBase64(str){const bytes=new TextEncoder().encode(str);let bin="";bytes.forEach(b=>{bin+=String.fromCharCode(b)});return btoa(bin)}
 function requireGhConfig(){
   const s=loadGhSettings(),token=getGhToken();
-  if(!token)throw new Error("Nenhum token do GitHub salvo. Insira o token em Administração.");
+  if(!token)throw new Error("Nenhuma chave de acesso do GitHub salva. Insira a chave em Administração.");
   if(!s.owner||!s.repo)throw new Error("Informe o dono e o nome do repositório em Administração e salve.");
   return {s,token};
 }
@@ -1556,7 +1748,7 @@ async function downloadCollectionFromGitHub(){
       setStatus("Conflito detectado — escolha abaixo o que fazer. Nada foi substituído.");
       return;
     }
-    if(!confirm(`Substituir a coleção deste aparelho (${collection.length} cartas) pela versão do GitHub (${remoteData.collection.length} cartas, atualizada em ${fmtDateTime(remoteUpdatedMs||remoteData.updatedAt)})? A coleção atual fica guardada como backup interno.`))return;
+    if(!confirm(`Substituir a coleção deste aparelho (${collection.length} cartas) pela versão do GitHub (${remoteData.collection.length} cartas, atualizada em ${fmtDateTime(remoteUpdatedMs||remoteData.updatedAt)})? A coleção atual fica guardada como cópia de segurança interna.`))return;
     applyRemoteSync(remoteData,"remote");
     setStatus(`Baixado em ${fmtDateTime(Date.now())} — ${collection.length} cartas.`);
   }catch(err){
@@ -1574,7 +1766,7 @@ async function testGhConnection(){
     const r=await fetch(`https://api.github.com/repos/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.repo)}`,{headers:ghHeaders(token)});
     if(!r.ok)throw await ghErrorFromResponse(r);
     const d=await r.json();
-    setStatus(`Conexão OK: ${d.full_name||`${s.owner}/${s.repo}`} (${d.private?"privado":"público"}), branch padrão ${d.default_branch||"—"}. Token e repositório funcionando.`);
+    setStatus(`Conexão OK: ${d.full_name||`${s.owner}/${s.repo}`} (${d.private?"privado":"público"}), ramificação padrão ${d.default_branch||"—"}. Chave de acesso e repositório funcionando.`);
     showToast("Conexão com o GitHub OK.");
   }catch(err){
     const msg=err instanceof TypeError?"Sem internet ou rede indisponível. Confira a conexão e tente de novo.":(err.message||"Falha ao testar a conexão.");
@@ -1694,7 +1886,7 @@ function handleAutoSyncError(err){
     // próxima abertura do app — não fica tentando sem parar.
     autoSyncAuthDisabled=true;
     setSyncStatusLine("Sincronização automática pausada: "+msg);
-    if(!autoSyncAuthToastShown){autoSyncAuthToastShown=true;showToast("Sincronização automática pausada: "+msg+" Confira o token em Administração.")}
+    if(!autoSyncAuthToastShown){autoSyncAuthToastShown=true;showToast("Sincronização automática pausada: "+msg+" Confira a chave de acesso em Administração.")}
   }else{
     setSyncStatusLine("Sincronização automática: "+msg);
   }
@@ -1867,28 +2059,28 @@ async function checkRemoteDiag(){
 async function copyGhSettings(){
   const s=loadGhSettings();
   if(!s.owner||!s.repo){showToast("Preencha dono e repositório antes de copiar.");return}
-  await copyText(JSON.stringify(s,null,2),"Configurações copiadas (sem token). Cole no outro aparelho em Administração → Colar configurações.");
+  await copyText(JSON.stringify(s,null,2),"Configurações copiadas (sem a chave de acesso). Cole no outro aparelho em Administração → Colar configurações.");
 }
 function applyPastedGhSettings(){
   let parsed;
   try{parsed=JSON.parse($("gh-paste-text")?.value||"")}catch{showToast("Esse texto não é um JSON válido.");return}
-  if(!parsed.owner||!parsed.repo){showToast("O JSON precisa ter dono (owner) e repositório (repo).");return}
+  if(!parsed.owner||!parsed.repo){showToast("O texto precisa ter dono (owner) e repositório (repo).");return}
   saveGhSettings({owner:String(parsed.owner),repo:String(parsed.repo),branch:String(parsed.branch||"main"),path:String(parsed.path||"pokecolecao-sync.json")});
   refreshAdminFields();
   $("gh-paste-dialog")?.close();
-  showToast("Configurações aplicadas neste aparelho. Agora insira o token e toque em Salvar configurações.");
+  showToast("Configurações aplicadas neste aparelho. Agora insira a chave de acesso e toque em Salvar configurações.");
 }
 // --- Painel de diagnóstico (sempre visível no Admin) ---
 function renderSyncDiag(){
   const set=(id,t)=>{const el=$(id);if(el)el.textContent=t};
   const s=loadGhSettings(),tok=getGhToken(),meta=getSyncMeta();
   const units=collection.reduce((n,c)=>n+(Number(c.quantity)||1),0);
-  set("sync-diag-token",tok?`Token do GitHub salvo neste aparelho: sim (${tokenTail(tok)}).`:"Token do GitHub salvo neste aparelho: não — insira o token em Administração.");
-  set("sync-diag-repo",(s.owner&&s.repo)?`Repositório: ${s.owner}/${s.repo} · branch ${s.branch} · arquivo ${s.path}`:"Repositório: não configurado — preencha dono e repositório em Administração.");
+  set("sync-diag-token",tok?`Chave de acesso do GitHub salva neste aparelho: sim (${tokenTail(tok)}).`:"Chave de acesso do GitHub salva neste aparelho: não — insira a chave em Administração.");
+  set("sync-diag-repo",(s.owner&&s.repo)?`Repositório: ${s.owner}/${s.repo} · ramificação ${s.branch} · arquivo ${s.path}`:"Repositório: não configurado — preencha dono e repositório em Administração.");
   set("sync-diag-last",`Última sincronização: ${meta.lastSyncAt?fmtDateTime(meta.lastSyncAt):"nunca"}${meta.lastUpAt?` · último envio ${fmtDateTime(meta.lastUpAt)}`:""}${meta.lastDownAt?` · último download ${fmtDateTime(meta.lastDownAt)}`:""}`);
   set("sync-diag-cards",`Cartas neste aparelho: ${collection.length} diferentes · ${units} unidades no total.`);
   const dev=$("gh-device-status");
-  if(dev)dev.textContent=`Configurações deste aparelho: ${(tok?"token salvo":"sem token")} · ${(s.owner&&s.repo)?`${s.owner}/${s.repo} (${s.branch})`:"repositório não configurado"} · arquivo ${s.path}. Elas valem só aqui — não são sincronizadas.`;
+  if(dev)dev.textContent=`Configurações deste aparelho: ${(tok?"chave salva":"sem chave")} · ${(s.owner&&s.repo)?`${s.owner}/${s.repo} (${s.branch})`:"repositório não configurado"} · arquivo ${s.path}. Elas valem só aqui — não são sincronizadas.`;
 }
 
 // --- Backup local (sem tokens, nunca) ---
@@ -1901,19 +2093,19 @@ function downloadJsonFile(filename,obj){
 function exportBackup(){
   const data={version:1,app:"PokéColeção",exportedAt:new Date().toISOString(),collection,settings:{proxyUrl:getProxyUrl(),github:loadGhSettings()},lastSync:getSyncMeta()};
   const text=JSON.stringify(data,null,2);
-  if(/github_pat_|ghp_|gho_|ghu_|MYP_API_TOKEN/i.test(text)){showToast("Backup bloqueado: um token foi detectado nos dados. Remova-o e tente de novo.");return}
+  if(/github_pat_|ghp_|gho_|ghu_|MYP_API_TOKEN/i.test(text)){showToast("Cópia de segurança bloqueada: uma chave de acesso foi detectada nos dados. Remova-a e tente de novo.");return}
   const stamp=new Date().toISOString().slice(0,10);
   downloadJsonFile(`pokecolecao-backup-${stamp}.json`,data);
-  const st=$("backup-status");if(st)st.textContent=`Backup exportado em ${stamp} com ${collection.length} cartas. Ele NÃO contém nenhum token — guarde os tokens separadamente.`;
-  showToast("Backup local exportado (sem tokens).");
+  const st=$("backup-status");if(st)st.textContent=`Cópia de segurança exportada em ${stamp} com ${collection.length} cartas. Ela NÃO contém nenhuma chave de acesso — guarde as chaves separadamente.`;
+  showToast("Cópia de segurança exportada (sem chaves de acesso).");
 }
 async function importBackup(file){
   if(!file)return;
   let parsed;
   try{parsed=JSON.parse(await file.text())}catch{showToast("Esse arquivo não é um JSON válido.");return}
   const incoming=Array.isArray(parsed)?parsed:parsed.collection;
-  if(!Array.isArray(incoming)){showToast("Backup inválido: não há uma coleção nesse arquivo.");return}
-  if(!confirm(`Restaurar o backup com ${incoming.length} cartas, substituindo a coleção atual (${collection.length} cartas)? A coleção atual fica guardada como backup interno.`))return;
+  if(!Array.isArray(incoming)){showToast("Arquivo inválido: não há uma coleção nele.");return}
+  if(!confirm(`Restaurar a cópia de segurança com ${incoming.length} cartas, substituindo a coleção atual (${collection.length} cartas)? A coleção atual fica guardada como cópia de segurança interna.`))return;
   backupLocalCollection();
   collection=incoming.map(c=>({...c,quantity:Math.max(1,Number(c.quantity)||1)}));
   if(parsed.settings){
@@ -1924,8 +2116,8 @@ async function importBackup(file){
   try{saveCollection()}finally{window.__pokesyncApplying=false}
   try{localStorage.setItem(LOCAL_DIRTY_KEY,String(Date.now()))}catch{}
   refreshAdminFields();
-  const st=$("backup-status");if(st)st.textContent=`Backup importado: ${collection.length} cartas restauradas.`;
-  showToast("Backup importado.");
+  const st=$("backup-status");if(st)st.textContent=`Cópia de segurança importada: ${collection.length} cartas restauradas.`;
+  showToast("Cópia de segurança importada.");
   scheduleAutoSync();
 }
 
@@ -1938,11 +2130,11 @@ function refreshAdminFields(){
   const ghTok=getGhToken(),mypTok=getMypToken();
   const ghInput=$("gh-token");if(ghInput&&document.activeElement!==ghInput)ghInput.value=ghTok;
   const mypInput=$("myp-token");if(mypInput&&document.activeElement!==mypInput)mypInput.value=mypTok;
-  const ghSaved=$("gh-token-saved");if(ghSaved)ghSaved.textContent=ghTok?`Token do GitHub salvo neste aparelho: ${tokenTail(ghTok)} (só os últimos 4 caracteres são mostrados).`:"Nenhum token do GitHub salvo neste aparelho.";
-  const mypSaved=$("myp-token-saved");if(mypSaved)mypSaved.textContent=mypTok?`Token do MYP salvo neste aparelho: ${tokenTail(mypTok)} (só para copiar — o app nunca o envia ao MYP).`:"Nenhum token do MYP salvo neste aparelho.";
+  const ghSaved=$("gh-token-saved");if(ghSaved)ghSaved.textContent=ghTok?`Chave de acesso do GitHub salva neste aparelho: ${tokenTail(ghTok)} (só os últimos 4 caracteres são mostrados).`:"Nenhuma chave de acesso do GitHub salva neste aparelho.";
+  const mypSaved=$("myp-token-saved");if(mypSaved)mypSaved.textContent=mypTok?`Chave de acesso do MYP salva neste aparelho: ${tokenTail(mypTok)} (só para copiar — o app nunca o envia ao MYP).`:"Nenhuma chave de acesso do MYP salva neste aparelho.";
   renderSyncInfo();
   const ps=$("proxy-status");
-  if(ps)ps.textContent=getProxyUrl()?`Proxy ativo: ${getProxyUrl()} — a cotação ao vivo passa pelo Worker (sem token, 10 consultas/min, cache de 5 min por carta).`:"Proxy não configurado — a cotação ao vivo tenta o MYP direto e pode falhar por CORS/403. O GitHub Actions continua como reserva.";
+  if(ps)ps.textContent=getProxyUrl()?`Intermediário ativo: ${getProxyUrl()} — a cotação ao vivo passa pelo Worker (sem chave de acesso, 10 consultas/min, cache de 5 min por carta).`:"Intermediário não configurado — a cotação ao vivo tenta o MYP direto e pode falhar por CORS/403. O GitHub Actions continua como reserva.";
   const at=$("auto-sync-toggle");if(at)at.checked=isAutoSyncEnabled();
   renderAutoSyncStatus();
 }
@@ -1999,43 +2191,43 @@ function initAdmin(){
   $("local-only-upload")?.addEventListener("click",()=>uploadCollectionToGitHub());
   $("local-only-dismiss")?.addEventListener("click",hideLocalOnlyBanner);
   $("admin-gh-clear-token")?.addEventListener("click",()=>{
-    if(!confirm("Apagar o token do GitHub salvo neste aparelho? A sincronização vai parar de funcionar até você inserir outro token."))return;
-    setGhToken("");refreshAdminFields();showToast("Token do GitHub apagado.");
+    if(!confirm("Apagar a chave de acesso do GitHub salva neste aparelho? A sincronização vai parar de funcionar até você inserir outra chave."))return;
+    setGhToken("");refreshAdminFields();showToast("Chave de acesso do GitHub apagada.");
   });
   $("sync-keep-local")?.addEventListener("click",async()=>{hideSyncConflict();await uploadCollectionToGitHub(true)});
   $("sync-use-remote")?.addEventListener("click",()=>{if(pendingRemote)applyRemoteSync(pendingRemote.data,"remote")});
   $("sync-merge")?.addEventListener("click",()=>{if(pendingRemote)applyRemoteSync(pendingRemote.data,"merge")});
   bindPasswordToggle("gh-token","gh-token-toggle");
   bindPasswordToggle("myp-token","myp-token-toggle");
-  $("admin-myp-save")?.addEventListener("click",()=>{setMypToken($("myp-token")?.value||"");refreshAdminFields();showToast("Token do MYP salvo só neste aparelho (para copiar — nunca enviado ao MYP).")});
+  $("admin-myp-save")?.addEventListener("click",()=>{setMypToken($("myp-token")?.value||"");refreshAdminFields();showToast("Chave de acesso do MYP salva só neste aparelho (para copiar — nunca enviado ao MYP).")});
   $("admin-myp-copy")?.addEventListener("click",async()=>{
     const t=getMypToken()||$("myp-token")?.value.trim()||"";
-    if(!t){showToast("Nenhum token do MYP para copiar.");return}
-    await copyText(t,"Token do MYP copiado. Cole-o como segredo MYP_API_TOKEN no GitHub Actions ou como variável no Worker.");
+    if(!t){showToast("Nenhuma chave de acesso do MYP para copiar.");return}
+    await copyText(t,"Chave de acesso do MYP copiada. Cole-o como segredo MYP_API_TOKEN no GitHub Actions ou como variável no Worker.");
   });
-  $("admin-myp-clear")?.addEventListener("click",()=>{setMypToken("");refreshAdminFields();showToast("Token do MYP apagado deste aparelho.")});
+  $("admin-myp-clear")?.addEventListener("click",()=>{setMypToken("");refreshAdminFields();showToast("Chave de acesso do MYP apagada deste aparelho.")});
   // Proxy Cloudflare — mesmos IDs e mesma chave da v11, agora só no Admin.
   const proxyInput=$("proxy-url");
   $("proxy-save")?.addEventListener("click",()=>{
     const v=proxyInput?.value.trim()||"";
-    if(v&&!/^https:\/\//i.test(v)){showToast("A URL do proxy precisa começar com https://");return}
+    if(v&&!/^https:\/\//i.test(v)){showToast("O endereço do intermediário precisa começar com https://");return}
     setProxyUrl(v);refreshAdminFields();
-    showToast(v?"Proxy Cloudflare salvo. Teste com “Buscar cotação”.":"Proxy removido.");
+    showToast(v?"Intermediário Cloudflare salvo. Teste com “Buscar cotação”.":"Intermediário removido.");
   });
-  $("proxy-clear")?.addEventListener("click",()=>{if(proxyInput)proxyInput.value="";setProxyUrl("");refreshAdminFields();showToast("Proxy removido.")});
+  $("proxy-clear")?.addEventListener("click",()=>{if(proxyInput)proxyInput.value="";setProxyUrl("");refreshAdminFields();showToast("Intermediário removido.")});
   $("proxy-test")?.addEventListener("click",async()=>{
     const url=getProxyUrl();const st=$("proxy-status");
-    if(!url){showToast("Configure a URL do Worker primeiro.");return}
-    if(st)st.textContent="Testando o proxy com Pikachu…";
+    if(!url){showToast("Configure o endereço do Worker primeiro.");return}
+    if(st)st.textContent="Testando o intermediário com Pikachu…";
     try{
       const r=await fetch(`${url}/?nome=Pikachu`);
       const data=await r.json().catch(()=>null);
-      if(!r.ok)throw new Error(`O proxy respondeu HTTP ${r.status}.`);
+      if(!r.ok)throw new Error(`O intermediário respondeu HTTP ${r.status}.`);
       if(data&&data.error)throw new Error(data.error);
-      if(st)st.textContent="Proxy OK: devolveu o JSON do MYP para Pikachu. A cotação ao vivo está funcionando.";
-      showToast("Proxy Cloudflare OK.");
+      if(st)st.textContent="Intermediário OK: devolveu o JSON do MYP para Pikachu. A cotação ao vivo está funcionando.";
+      showToast("Intermediário Cloudflare OK.");
     }catch(err){
-      if(st)st.textContent="Falha no teste do proxy: "+(err.message||"erro de rede")+". Confira a URL em Administração.";
+      if(st)st.textContent="Falha no teste do intermediário: "+(err.message||"erro de rede")+". Confira a URL em Administração.";
       showToast("Falha no teste do proxy.");
     }
   });

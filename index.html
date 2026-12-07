@@ -18,7 +18,7 @@
       </a>
       <nav class="side-nav">
         <button class="nav-item active" data-page="home"><span>▦</span> Visão geral</button>
-        <button class="nav-item" data-page="scanner"><span>⌗</span> Scanner</button>
+        <button class="nav-item" data-page="scanner"><span>⌗</span> Leitor de cartas</button>
         <button class="nav-item" data-page="collection"><span>▤</span> Minha coleção</button>
         <button class="nav-item" data-page="value"><span>↗</span> Valorização</button>
         <button class="nav-item" data-page="admin"><span>⚙</span> Administração</button>
@@ -32,9 +32,9 @@
       <header class="topbar">
         <div>
           <div class="eyebrow">POKÉMON TRADING CARD GAME</div>
-          <div class="title-row"><h1 id="page-title">Visão geral</h1><span class="version-chip" id="version-chip" title="Versão do PWA instalada neste aparelho"></span></div>
+          <div class="title-row"><h1 id="page-title">Visão geral</h1><span class="version-chip" id="version-chip" title="Versão do aplicativo instalada neste aparelho"></span></div>
         </div>
-        <button class="primary-btn" id="quick-scan">＋ Escanear carta</button>
+        <button class="primary-btn" id="quick-scan">＋ Ler carta</button>
       </header>
 
       <div class="update-banner hidden" id="update-banner" role="status">
@@ -79,14 +79,14 @@
           <button class="text-btn" data-page="collection">Ver coleção →</button>
         </div>
         <div class="card-grid compact-grid" id="recent-grid">
-          <div class="empty-state"><div class="empty-icon">▧</div><strong>Sua coleção começa aqui</strong><span>Escaneie sua primeira carta para adicioná-la.</span><button class="primary-btn" data-page="scanner">Abrir scanner</button></div>
+          <div class="empty-state"><div class="empty-icon">▧</div><strong>Sua coleção começa aqui</strong><span>Leia sua primeira carta para adicioná-la.</span><button class="primary-btn" data-page="scanner">Abrir leitor</button></div>
         </div>
       </section>
 
       <section class="page" id="page-scanner">
         <div class="scanner-layout">
           <div class="scanner-panel">
-            <div class="section-heading no-margin"><div><h3>Scanner de cartas</h3><p>Centralize a carta na moldura. A identificação acontece automaticamente.</p></div><span class="live-pill">CÂMERA</span></div>
+            <div class="section-heading no-margin"><div><h3>Leitor de cartas</h3><p>Centralize a carta na moldura. A identificação acontece automaticamente.</p></div><span class="live-pill">CÂMERA</span></div>
             <div class="api-limit-panel" aria-live="polite">
               <div class="api-limit-top"><div><span class="api-limit-label">CONSULTAS DE PREÇO · MYP CARDS</span><strong id="myp-count">0/10</strong></div><div class="api-timer"><span>Próxima liberação</span><strong id="myp-countdown">—</strong></div></div>
               <div class="api-limit-track" id="myp-progress" aria-label="Consultas utilizadas"><span id="myp-progress-fill"></span></div>
@@ -132,15 +132,16 @@
           <button class="secondary-btn" id="export-collection" type="button">Exportar coleção (collection.json)</button>
           <input type="file" id="csv-import-file" accept=".csv,text/csv,text/plain" hidden>
         </div>
-        <p class="hint export-hint">Para atualizar os preços pelo GitHub Actions: toque em “Exportar coleção (collection.json)”, coloque esse arquivo na raiz do repositório (substituindo o collection.json de exemplo) e rode o robô na aba Actions. O preço passa a vir do levantamento diário, não de uma consulta ao vivo — por isso ele tem uma data de atualização.</p>
+        <p class="hint export-hint">Para atualizar os preços pelo GitHub Actions: toque em “Exportar coleção (collection.json)”, coloque esse arquivo na raiz do repositório (substituindo o collection.json de exemplo) e execute o robô na aba Actions. O preço passa a vir do levantamento diário, não de uma consulta ao vivo — por isso ele tem uma data de atualização.</p>
         <div class="sync-banner hidden" id="sync-banner-collection" role="status">
           <span class="sync-banner-text"></span>
           <span class="sync-banner-actions"><button class="primary-btn sync-banner-download" type="button">Baixar agora</button><button class="text-btn sync-banner-dismiss" type="button">Depois</button></span>
         </div>
         <div class="sync-status-line hidden" id="local-only-banner" role="status"><span id="sync-status-text">Sincronizando…</span></div>
         <p class="hint" id="csv-status" aria-live="polite"></p>
-        <div class="card-grid" id="collection-grid">
-          <div class="empty-state"><div class="empty-icon">▧</div><strong>Nenhuma carta por enquanto</strong><span>Use o scanner para começar seu inventário.</span></div>
+        <p class="hint classify-status" id="classify-status" aria-live="polite"></p>
+        <div class="collection-groups" id="collection-grid">
+          <div class="empty-state"><div class="empty-icon">▧</div><strong>Nenhuma carta por enquanto</strong><span>Use o leitor para começar seu inventário.</span></div>
         </div>
       </section>
 
@@ -170,8 +171,8 @@
       </section>
 
       <section class="page" id="page-admin">
-        <div class="section-heading"><div><h3>Administração</h3><p>Chaves, sincronização e backup — tudo neste aparelho.</p></div></div>
-        <p class="hint admin-warn">⚠️ Os tokens ficam salvos só neste navegador (localStorage). Isso não é um cofre: use um token fino do GitHub, só para o repositório privado da sincronização, com validade curta, e revogue-o se perder o aparelho. Nunca cole tokens em arquivos do repositório, no backup ou em mensagens.</p>
+        <div class="section-heading"><div><h3>Administração</h3><p>Chaves de acesso, sincronização e cópia de segurança — tudo neste aparelho.</p></div></div>
+        <p class="hint admin-warn">⚠️ As chaves de acesso ficam salvas só neste navegador. Isso não é um cofre: use uma chave fina do GitHub, só para o repositório privado da sincronização, com validade curta, e revogue-a se perder o aparelho. Nunca cole chaves de acesso em arquivos do repositório, na cópia de segurança ou em mensagens.</p>
         <div class="admin-grid">
           <article class="admin-card">
             <h4>GitHub — sincronização entre dispositivos</h4>
@@ -180,26 +181,26 @@
             <label class="switch-row"><input type="checkbox" id="auto-sync-toggle" checked> <span><strong>Sincronização automática</strong><span class="field-hint">Desligue para voltar ao modo manual — os botões “Sincronizar agora”, “Enviar” e “Baixar” continuam funcionando.</span></span></label>
             <p class="hint" id="auto-sync-status" aria-live="polite"></p>
             <div class="admin-fields">
-              <label>Token do GitHub (fine-grained)<input id="gh-token" type="password" autocomplete="off" placeholder="github_pat_..."><span class="field-hint">Só vai para api.github.com. Nunca aparece inteiro na tela.</span></label>
-              <div class="admin-row"><button class="secondary-btn" id="gh-token-toggle" type="button">Mostrar</button><button class="text-btn" id="admin-gh-clear-token" type="button">Apagar token</button></div>
-              <label>Dono do repositório (owner)<input id="gh-owner" type="text" autocomplete="off" placeholder="seu-usuario"></label>
+              <label>Chave de acesso do GitHub (token fino)<input id="gh-token" type="password" autocomplete="off" placeholder="github_pat_..."><span class="field-hint">Só vai para o GitHub. Nunca aparece inteira na tela.</span></label>
+              <div class="admin-row"><button class="secondary-btn" id="gh-token-toggle" type="button">Mostrar</button><button class="text-btn" id="admin-gh-clear-token" type="button">Apagar chave</button></div>
+              <label>Dono do repositório<input id="gh-owner" type="text" autocomplete="off" placeholder="seu-usuario"></label>
               <label>Repositório privado<input id="gh-repo" type="text" autocomplete="off" placeholder="pokecolecao-sync"></label>
-              <label>Branch<input id="gh-branch" type="text" autocomplete="off" value="main"></label>
+              <label>Ramificação<input id="gh-branch" type="text" autocomplete="off" value="main"></label>
               <label>Arquivo de sincronização<input id="gh-sync-path" type="text" autocomplete="off" value="pokecolecao-sync.json"></label>
             </div>
-            <p class="hint" id="gh-token-saved">Nenhum token do GitHub salvo neste aparelho.</p>
+            <p class="hint" id="gh-token-saved">Nenhuma chave de acesso do GitHub salva neste aparelho.</p>
             <div class="admin-actions">
               <button class="primary-btn" id="admin-gh-save" type="button">Salvar configurações</button>
               <button class="secondary-btn" id="admin-gh-test" type="button">Testar conexão</button>
               <button class="primary-btn" id="admin-gh-sync" type="button">Sincronizar agora</button>
               <button class="secondary-btn" id="admin-gh-upload" type="button">Enviar para o GitHub</button>
               <button class="secondary-btn" id="admin-gh-download" type="button">Baixar do GitHub</button>
-              <button class="secondary-btn" id="admin-gh-copy-settings" type="button">Copiar configurações (sem token)</button>
+              <button class="secondary-btn" id="admin-gh-copy-settings" type="button">Copiar configurações (sem a chave)</button>
               <button class="secondary-btn" id="admin-gh-paste-settings" type="button">Colar configurações</button>
             </div>
             <p class="hint" id="gh-status" aria-live="polite"></p>
             <p class="hint" id="sync-info" aria-live="polite"></p>
-            <p class="hint">As configurações acima valem só para <strong>este aparelho</strong> — elas não viajam na sincronização. Para configurar o outro aparelho, use “Copiar configurações (sem token)” e cole lá, ou importe o backup local (ele já traz dono/repo/branch/caminho, sem token); depois só digite o token.</p>
+            <p class="hint">As configurações acima valem só para <strong>este aparelho</strong> — elas não viajam na sincronização. Para configurar o outro aparelho, use “Copiar configurações (sem a chave)” e cole lá, ou importe a cópia de segurança (ela já traz dono, repositório, ramificação e caminho, sem a chave); depois só digite a chave de acesso.</p>
             <dialog id="sync-conflict-dialog" class="sync-dialog">
               <form method="dialog" class="dialog-top"><span>Conflito de sincronização</span><button class="icon-btn" aria-label="Fechar">✕</button></form>
               <p class="hint" id="sync-conflict-info"></p>
@@ -209,11 +210,11 @@
                 <button class="primary-btn" id="sync-merge" type="button">Mesclar as duas</button>
               </div>
             </dialog>
-            <details class="admin-steps"><summary>Como criar o token fino do GitHub</summary><ol>
+            <details class="admin-steps"><summary>Como criar a chave de acesso fina do GitHub</summary><ol>
               <li>No GitHub, abra o menu do seu perfil → <strong>Settings</strong> → <strong>Developer settings</strong> → <strong>Personal access tokens</strong> → <strong>Fine-grained tokens</strong> → <strong>Generate new token</strong>.</li>
               <li>Em <strong>Resource owner</strong>, escolha a sua conta. Em <strong>Repository access</strong>, escolha <strong>Only select repositories</strong> e marque só o repositório privado da sincronização.</li>
               <li>Em <strong>Permissions → Repository permissions</strong>, coloque <strong>Contents: Read and write</strong>. Não marque nenhuma outra permissão.</li>
-              <li>Escolha uma validade curta (ex.: 30 ou 90 dias) e gere o token. Copie-o na hora — ele só aparece uma vez — e cole no campo acima.</li>
+              <li>Escolha uma validade curta (ex.: 30 ou 90 dias) e gere a chave. Copie-a na hora — ela só aparece uma vez — e cole no campo acima.</li>
             </ol></details>
           </article>
 
@@ -221,7 +222,7 @@
             <h4>Diagnóstico da sincronização</h4>
             <p class="hint">O estado real deste aparelho e do GitHub, sem mudar nada na coleção.</p>
             <div class="sync-diag" aria-live="polite">
-              <span id="sync-diag-token">Token do GitHub salvo neste aparelho: —</span>
+              <span id="sync-diag-token">Chave de acesso do GitHub salva neste aparelho: —</span>
               <span id="sync-diag-repo">Repositório: —</span>
               <span id="sync-diag-last">Última sincronização: —</span>
               <span id="sync-diag-cards">Cartas neste aparelho: —</span>
@@ -234,36 +235,36 @@
 
           <article class="admin-card">
             <h4>Cloudflare — preço ao vivo</h4>
-            <p class="hint">Sem token, plano gratuito. Cole a URL do Worker (worker.js) para a cotação ao vivo passar por ele, sem CORS.</p>
+            <p class="hint">Sem chave de acesso, plano gratuito. Cole o endereço do Worker (worker.js) para a cotação ao vivo passar por ele, sem bloqueios do navegador.</p>
             <div class="admin-fields">
-              <label>URL do Worker<input id="proxy-url" class="proxy-input" type="url" inputmode="url" placeholder="https://pokecolecao-precos.seu-nome.workers.dev" autocomplete="off"></label>
+              <label>Endereço do Worker<input id="proxy-url" class="proxy-input" type="url" inputmode="url" placeholder="https://pokecolecao-precos.seu-nome.workers.dev" autocomplete="off"></label>
             </div>
             <div class="admin-actions">
               <button class="secondary-btn" id="proxy-save" type="button">Salvar</button>
-              <button class="secondary-btn" id="proxy-test" type="button">Testar proxy</button>
+              <button class="secondary-btn" id="proxy-test" type="button">Testar intermediário</button>
               <button class="text-btn" id="proxy-clear" type="button">Remover</button>
             </div>
-            <p class="hint proxy-status" id="proxy-status">Proxy não configurado — a cotação ao vivo tenta o MYP direto e pode falhar por CORS/403. O GitHub Actions continua como reserva.</p>
+            <p class="hint proxy-status" id="proxy-status">Intermediário não configurado — a cotação ao vivo tenta o MYP direto e pode falhar por bloqueio do navegador (403). O GitHub Actions continua como reserva.</p>
           </article>
 
           <article class="admin-card">
-            <h4>MYP Cards — token (opcional)</h4>
-            <p class="hint admin-warn">⚠️ ATENÇÃO: este token <strong>NÃO é usado pelo PWA no navegador</strong>. Ele não corrige o CORS e vazaria se fosse enviado do navegador. Ele serve só para você copiar e colar como segredo no GitHub Actions (<strong>MYP_API_TOKEN</strong>) e/ou como variável no Worker. O app nunca envia este token ao mypcards.com.</p>
+            <h4>MYP Cards — chave de acesso (opcional)</h4>
+            <p class="hint admin-warn">⚠️ ATENÇÃO: esta chave <strong>NÃO é usada pelo aplicativo no navegador</strong>. Ela não corrige o bloqueio do navegador e vazaria se fosse enviada dele. Serve só para você copiar e colar como segredo no GitHub Actions (<strong>MYP_API_TOKEN</strong>) e/ou como variável no Worker. O app nunca envia esta chave ao mypcards.com.</p>
             <div class="admin-fields">
-              <label>Token do MYP Cards<input id="myp-token" type="password" autocomplete="off" placeholder="Cole aqui só para guardar e copiar depois"></label>
-              <div class="admin-row"><button class="secondary-btn" id="myp-token-toggle" type="button">Mostrar</button><button class="secondary-btn" id="admin-myp-copy" type="button">Copiar token</button><button class="text-btn" id="admin-myp-clear" type="button">Apagar token</button></div>
+              <label>Chave de acesso do MYP Cards<input id="myp-token" type="password" autocomplete="off" placeholder="Cole aqui só para guardar e copiar depois"></label>
+              <div class="admin-row"><button class="secondary-btn" id="myp-token-toggle" type="button">Mostrar</button><button class="secondary-btn" id="admin-myp-copy" type="button">Copiar chave</button><button class="text-btn" id="admin-myp-clear" type="button">Apagar chave</button></div>
             </div>
-            <p class="hint" id="myp-token-saved">Nenhum token do MYP salvo neste aparelho.</p>
-            <div class="admin-actions"><button class="primary-btn" id="admin-myp-save" type="button">Salvar token do MYP</button></div>
-            <p class="hint">Onde colar depois de copiar: GitHub → repositório → Settings → Secrets and variables → Actions → New repository secret, com o nome exato <strong>MYP_API_TOKEN</strong>. O token se obtém em <a href="https://mypcards.com/acesso-api" target="_blank" rel="noopener">mypcards.com/acesso-api</a>.</p>
+            <p class="hint" id="myp-token-saved">Nenhuma chave de acesso do MYP salva neste aparelho.</p>
+            <div class="admin-actions"><button class="primary-btn" id="admin-myp-save" type="button">Salvar chave do MYP</button></div>
+            <p class="hint">Onde colar depois de copiar: GitHub → repositório → Settings → Secrets and variables → Actions → New repository secret, com o nome exato <strong>MYP_API_TOKEN</strong>. A chave se obtém em <a href="https://mypcards.com/acesso-api" target="_blank" rel="noopener">mypcards.com/acesso-api</a>.</p>
           </article>
 
           <article class="admin-card">
-            <h4>Backup local</h4>
-            <p class="hint">O backup <strong>NÃO contém nenhum token</strong>. Ele guarda a coleção e as configurações não secretas (URL do proxy e dados do repositório). Depois de importar o backup em outro aparelho, insira os tokens de novo em Administração.</p>
+            <h4>Cópia de segurança local</h4>
+            <p class="hint">A cópia de segurança <strong>NÃO contém nenhuma chave de acesso</strong>. Ela guarda a coleção e as configurações não secretas (endereço do intermediário e dados do repositório). Depois de importar a cópia em outro aparelho, insira as chaves de acesso de novo em Administração.</p>
             <div class="admin-actions">
-              <button class="primary-btn" id="backup-export" type="button">Exportar backup local</button>
-              <label class="secondary-btn" for="backup-import-file">Importar backup<input type="file" id="backup-import-file" accept="application/json,.json" hidden></label>
+              <button class="primary-btn" id="backup-export" type="button">Exportar cópia de segurança</button>
+              <label class="secondary-btn" for="backup-import-file">Importar cópia de segurança<input type="file" id="backup-import-file" accept="application/json,.json" hidden></label>
             </div>
             <p class="hint" id="backup-status" aria-live="polite"></p>
           </article>
@@ -272,7 +273,7 @@
           <button class="secondary-btn" id="check-update" type="button">Verificar atualização</button>
         </div>
         <p class="hint" id="update-status" aria-live="polite"></p>
-        <p class="hint" id="app-version">PokéColeção — se este selo mostrar uma versão mais antiga, o aparelho ainda está com o PWA em cache antigo: feche o app e reabra.</p>
+        <p class="hint" id="app-version">PokéColeção — se este selo mostrar uma versão mais antiga, o aparelho ainda está com o aplicativo em cache antigo: feche o app e reabra.</p>
       </section>
 
       <footer class="app-footer"><span id="app-footer-version">PokéColeção · Reconhecimento local experimental</span><span>Catálogo: <a href="https://tcgdex.dev/" target="_blank" rel="noopener">TCGdex</a></span></footer>
@@ -281,7 +282,7 @@
 
   <nav class="mobile-nav">
     <button class="active" data-page="home"><span>▦</span>Início</button>
-    <button data-page="scanner"><span>⌗</span>Scanner</button>
+    <button data-page="scanner"><span>⌗</span>Leitor</button>
     <button data-page="collection"><span>▤</span>Coleção</button>
     <button data-page="value"><span>↗</span>Valor</button>
     <button data-page="admin"><span>⚙</span>Admin</button>
@@ -292,7 +293,7 @@
   </dialog>
   <dialog id="gh-paste-dialog" class="card-dialog">
     <form method="dialog" class="dialog-top"><span>Colar configurações do GitHub</span><button class="icon-btn" aria-label="Fechar">✕</button></form>
-    <p class="hint">Cole o JSON copiado no outro aparelho (sem token). Depois salve o token aqui em Administração.</p>
+    <p class="hint">Cole o texto copiado no outro aparelho (sem a chave). Depois salve a chave de acesso aqui em Administração.</p>
     <textarea id="gh-paste-text" rows="6" placeholder='{"owner":"seu-usuario","repo":"pokecolecao-sync","branch":"main","path":"pokecolecao-sync.json"}'></textarea>
     <div class="dialog-actions"><button class="secondary-btn" id="gh-paste-cancel" type="button">Cancelar</button><button class="primary-btn" id="gh-paste-apply" type="button">Aplicar configurações</button></div>
   </dialog>

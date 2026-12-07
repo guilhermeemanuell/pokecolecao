@@ -427,3 +427,25 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
   .collection-actions>*{flex:none;min-width:0}
   .collection-actions #export-collection{grid-column:1/-1}
 }
+
+/* v22 — coleção organizada por categoria */
+.collection-groups{display:block}
+.cat-sub{margin:0 0 14px}
+.cat-sub>summary{display:flex;align-items:baseline;justify-content:space-between;gap:12px;cursor:pointer;list-style:none;padding:9px 12px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);user-select:none}
+.cat-sub>summary::-webkit-details-marker{display:none}
+.cat-sub>summary::before{content:"▸";margin-right:8px;color:var(--muted);transition:transform .15s}
+.cat-sub[open]>summary::before{transform:rotate(90deg)}
+.cat-sub>summary span{flex:1;font-weight:800;letter-spacing:-.2px}
+.cat-sub>summary em{font-style:normal;font-size:12px;color:var(--muted)}
+.cat-l1>summary{background:#fff7e0;border-color:#f1dc9b}
+.cat-l1>summary span{font-size:18px}
+.cat-l2{margin-left:12px}
+.cat-l2>summary span{font-size:15px}
+.cat-l3{margin-left:12px}
+.cat-l3>summary{background:#fff;padding:7px 12px}
+.cat-l3>summary span{font-size:13px;font-weight:700;color:#374151}
+.cat-sub>.card-grid{margin-top:12px}
+.cat-sub>.hint{margin:10px 4px}
+.classify-status:empty{display:none}
+@media(max-width:760px){.cat-l2,.cat-l3{margin-left:6px}}
+.tile-mech{display:inline-block;padding:1px 6px;border-radius:999px;background:#fde68a;color:#78350f;font-size:10px;font-weight:800;margin-right:4px}
