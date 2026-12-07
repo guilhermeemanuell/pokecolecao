@@ -1,3 +1,10 @@
+// v19: versão do app em execução — FONTE ÚNICA no JS para tudo que é
+// dinâmico (selo do Admin, banner de atualização e checagem de versão).
+// O chip do topo e o rodapé são HTML estático e também dizem v19, para
+// aparecerem mesmo que este arquivo falhe. Ao subir de versão, troque
+// APP_VERSION, APP_CACHE_NAME e os textos estáticos no index.html juntos.
+const APP_VERSION = "v19";
+const APP_CACHE_NAME = "pokecolecao-shell-v19";
 const API_EN = "https://api.tcgdex.net/v2/en";
 const API_PTBR = "https://api.tcgdex.net/v2/pt-br";
 const DB_KEY = "pokecolecao.collection.v1";
@@ -1536,6 +1543,81 @@ function initAutoSync(){
   window.addEventListener("online",()=>autoSync("online"));
 }
 
+// ==================== v19: aviso de atualização do PWA ====================
+// O service worker já tem skipWaiting/clients.claim, mas um PWA aberto por
+// dias pode continuar na versão antiga sem o usuário perceber — foi o que
+// aconteceu quando sumiram o selo e os botões de CSV (a v14 não tinha nem
+// um nem outro). Ao carregar e ao voltar para a aba, o app busca o sw.js
+// publicado (sem cache) e compara o CACHE_NAME com o da versão em execução.
+// Se for diferente, mostra um banner no topo; se a busca falhar (offline),
+// não mostra nada e não quebra o app. A atualização em si é só recarregar:
+// o navegador baixa o sw.js novo, que instala com skipWaiting e assume.
+let updateCheckRunning=false;
+let updateBannerVersion=null;
+let updateDismissedVersion=null;
+async function fetchPublishedCacheName(){
+  const r=await fetch("./sw.js",{cache:"no-store"});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  const text=await r.text();
+  const m=text.match(/CACHE_NAME\s*=\s*"([^"]+)"/);
+  if(!m)throw new Error("CACHE_NAME não encontrado no sw.js publicado");
+  return m[1];
+}
+function cacheNameToVersion(cacheName){
+  const m=String(cacheName||"").match(/pokecolecao-shell-(v\d+)/);
+  return m?m[1]:cacheName;
+}
+function showUpdateBanner(version){
+  if(updateBannerVersion===version||updateDismissedVersion===version)return;
+  updateBannerVersion=version;
+  const b=$("update-banner");if(!b)return;
+  const t=$("update-banner-text");
+  if(t)t.textContent=`Nova versão disponível (${version}) — você está na ${APP_VERSION}. Toque em Atualizar para usar a versão nova.`;
+  b.classList.remove("hidden");
+}
+function hideUpdateBanner(){const b=$("update-banner");if(b)b.classList.add("hidden")}
+async function checkForAppUpdate(manual){
+  if(updateCheckRunning)return null;
+  updateCheckRunning=true;
+  try{
+    const published=await fetchPublishedCacheName();
+    if(published!==APP_CACHE_NAME){
+      const version=cacheNameToVersion(published);
+      showUpdateBanner(version);
+      if(manual){const st=$("update-status");if(st)st.textContent=`Há uma versão nova disponível (${version}). Toque em “Atualizar agora” no banner no topo da página.`}
+      return version;
+    }
+    hideUpdateBanner();
+    if(manual){const st=$("update-status");if(st)st.textContent=`Você está na versão mais recente (${APP_VERSION}).`}
+    return null;
+  }catch(err){
+    if(manual){const st=$("update-status");if(st)st.textContent="Não foi possível verificar a atualização agora (sem internet?). Tente de novo mais tarde."}
+    return null;
+  }finally{updateCheckRunning=false}
+}
+function renderAppVersion(){
+  // O chip do topo e o rodapé são HTML estático; o selo do Admin é
+  // preenchido aqui a partir da mesma constante, para não haver 3 fontes.
+  const el=$("app-version");
+  if(el)el.textContent=`PokéColeção ${APP_VERSION} — se este selo mostrar uma versão mais antiga, o aparelho ainda está com o PWA em cache antigo: feche o app e reabra.`;
+  const chip=$("version-chip");
+  if(chip)chip.textContent=APP_VERSION;
+}
+function initUpdateCheck(){
+  renderAppVersion();
+  checkForAppUpdate(false);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkForAppUpdate(false)});
+  $("update-reload")?.addEventListener("click",async()=>{
+    // Pede ao navegador para buscar o service worker novo agora e recarrega.
+    // O sw novo instala com skipWaiting e assume; se após o recarregamento
+    // o chip do topo ainda mostrar a versão antiga, recarregue mais uma vez.
+    try{const reg=await navigator.serviceWorker?.getRegistration();if(reg)await reg.update()}catch{}
+    setTimeout(()=>location.reload(),600);
+  });
+  $("update-dismiss")?.addEventListener("click",()=>{updateDismissedVersion=updateBannerVersion;hideUpdateBanner()});
+  $("check-update")?.addEventListener("click",()=>checkForAppUpdate(true));
+}
+
 // --- Aviso de versão mais recente (só avisa, nunca substitui nada sozinho) ---
 let pendingRemoteMeta=null;
 function showRemoteBanner(remoteData,remoteUpdatedMs){
@@ -1801,5 +1883,6 @@ $("import-csv")?.addEventListener("click",()=>$("csv-import-file")?.click());
 $("csv-import-file")?.addEventListener("change",async e=>{const f=e.target.files?.[0];e.target.value="";if(f)await handleCsvFile(f)});
 initAdmin();
 initAutoSync();
+initUpdateCheck();
 mypTicker=setInterval(updateMypCounter,500);
 if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}

@@ -32,10 +32,15 @@
       <header class="topbar">
         <div>
           <div class="eyebrow">POKÉMON TRADING CARD GAME</div>
-          <h1 id="page-title">Visão geral</h1>
+          <div class="title-row"><h1 id="page-title">Visão geral</h1><span class="version-chip" id="version-chip" title="Versão do PWA instalada neste aparelho">v19</span></div>
         </div>
         <button class="primary-btn" id="quick-scan">＋ Escanear carta</button>
       </header>
+
+      <div class="update-banner hidden" id="update-banner" role="status">
+        <span id="update-banner-text"></span>
+        <span class="sync-banner-actions"><button class="primary-btn" id="update-reload" type="button">Atualizar agora</button><button class="text-btn" id="update-dismiss" type="button">Depois</button></span>
+      </div>
 
       <section class="page active" id="page-home">
         <div class="welcome-row">
@@ -119,7 +124,13 @@
       <section class="page" id="page-collection">
         <div class="section-heading collection-heading">
           <div><h3>Todas as cartas</h3><p id="collection-subtitle">0 cartas na sua coleção</p></div>
-          <div class="collection-tools"><input id="collection-search" class="search-input" placeholder="Buscar na coleção..." type="search"><select id="sort-collection" class="select-input"><option value="recent">Mais recentes</option><option value="name">Nome A–Z</option></select><button class="secondary-btn" id="export-collection" type="button">Exportar coleção (collection.json)</button><button class="secondary-btn" id="import-csv" type="button">Importar CSV</button><a class="secondary-btn csv-model-link" href="modelo-importacao.csv" download="modelo-importacao.csv">Baixar modelo CSV</a><input type="file" id="csv-import-file" accept=".csv,text/csv,text/plain" hidden></div>
+          <div class="collection-tools"><input id="collection-search" class="search-input" placeholder="Buscar na coleção..." type="search"><select id="sort-collection" class="select-input"><option value="recent">Mais recentes</option><option value="name">Nome A–Z</option></select></div>
+        </div>
+        <div class="collection-actions" role="group" aria-label="Ações da coleção">
+          <button class="secondary-btn" id="import-csv" type="button">Importar CSV</button>
+          <a class="secondary-btn csv-model-link" href="modelo-importacao.csv" download="modelo-importacao.csv">Baixar modelo CSV</a>
+          <button class="secondary-btn" id="export-collection" type="button">Exportar coleção (collection.json)</button>
+          <input type="file" id="csv-import-file" accept=".csv,text/csv,text/plain" hidden>
         </div>
         <p class="hint export-hint">Para atualizar os preços pelo GitHub Actions: toque em “Exportar coleção (collection.json)”, coloque esse arquivo na raiz do repositório (substituindo o collection.json de exemplo) e rode o robô na aba Actions. O preço passa a vir do levantamento diário, não de uma consulta ao vivo — por isso ele tem uma data de atualização.</p>
         <div class="sync-banner hidden" id="sync-banner-collection" role="status">
@@ -257,10 +268,14 @@
             <p class="hint" id="backup-status" aria-live="polite"></p>
           </article>
         </div>
-        <p class="hint" id="app-version">PokéColeção v18 — se este selo mostrar uma versão mais antiga, o aparelho ainda está com o PWA em cache antigo: feche o app e reabra.</p>
+        <div class="admin-actions">
+          <button class="secondary-btn" id="check-update" type="button">Verificar atualização</button>
+        </div>
+        <p class="hint" id="update-status" aria-live="polite"></p>
+        <p class="hint" id="app-version">PokéColeção v19 — se este selo mostrar uma versão mais antiga, o aparelho ainda está com o PWA em cache antigo: feche o app e reabra.</p>
       </section>
 
-      <footer class="app-footer"><span>PokéColeção v18 · Reconhecimento local experimental</span><span>Catálogo: <a href="https://tcgdex.dev/" target="_blank" rel="noopener">TCGdex</a></span></footer>
+      <footer class="app-footer"><span>PokéColeção v19 · Reconhecimento local experimental</span><span>Catálogo: <a href="https://tcgdex.dev/" target="_blank" rel="noopener">TCGdex</a></span></footer>
     </main>
   </div>
 

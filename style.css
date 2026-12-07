@@ -397,3 +397,33 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
   .details-actions{justify-content:stretch}
   .details-actions>*{flex:1 1 auto}
 }
+
+/* v19: selo de versão sempre visível, barra própria de ações do CSV e
+   banner de atualização — para o usuário nunca mais ficar sem saber qual
+   versão está rodando nem onde estão os botões de CSV. */
+/* Chip de versão no topo, ao lado do título: HTML estático, aparece mesmo
+   que o app.js falhe; visível em todas as páginas, sem precisar rolar. */
+.title-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.version-chip{display:inline-flex;align-items:center;background:#fffbeb;border:1px solid #f0d48a;color:#78350f;font-size:11px;font-weight:800;line-height:1;padding:4px 9px;border-radius:20px;white-space:nowrap}
+/* Banner de nova versão: amarelo claro, como o aviso de sincronização. */
+.update-banner{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#fffbeb;border:1px solid #f0d48a;border-radius:12px;padding:12px 14px;margin:0 0 14px;color:#78350f;font-size:12px;line-height:1.5}
+.update-banner .sync-banner-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.update-banner .primary-btn{font-size:12px;padding:9px 12px}
+/* Barra própria de ações da Coleção: Importar CSV, Baixar modelo CSV e
+   Exportar coleção. A busca e a ordenação ficam sozinhas na linha de cima
+   (.collection-tools); estes 3 botões nunca somem nem saem da tela. */
+.collection-actions{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.collection-actions>*{flex:1 1 160px;min-width:0}
+.collection-actions .csv-model-link{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+#update-status{margin:6px 0 0}
+@media(max-width:680px){
+  .version-chip{font-size:10px;padding:3px 8px}
+  .title-row{gap:6px}
+  .update-banner{font-size:11px}
+  .update-banner .primary-btn{font-size:11px;padding:9px 10px}
+  /* No celular os 3 botões da Coleção ficam em 2 colunas (o terceiro ocupa
+     a linha inteira), todos visíveis sem rolar para o lado. */
+  .collection-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .collection-actions>*{flex:none;min-width:0}
+  .collection-actions #export-collection{grid-column:1/-1}
+}
