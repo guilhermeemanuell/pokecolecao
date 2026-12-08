@@ -168,7 +168,7 @@
 
           <details class="admin-card">
             <summary><span class="admin-card-title">GitHub — sincronização entre dispositivos</span></summary>
-            <p class="hint">A coleção é enviada para um arquivo JSON num repositório <strong>privado</strong> seu. A sincronização é <strong>automática</strong>: toda alteração é enviada sozinha e o app busca a versão mais nova ao abrir, ao voltar para a aba e a cada 5 minutos. Se os dois aparelhos mudarem, as coleções são mescladas (quantidades somadas).</p>
+            <p class="hint">A coleção é enviada para um arquivo JSON num repositório <strong>privado</strong> seu. A sincronização é <strong>automática</strong>: toda alteração é enviada sozinha e o app busca a versão mais nova ao abrir, ao voltar para a aba e a cada 5 minutos. Se os dois aparelhos mudarem, as coleções são mescladas sem dobrar as quantidades: cartas iguais ficam com a maior quantidade, e só o que cada aparelho adicionou de novo desde a última sincronização é somado.</p>
             <p class="hint" id="gh-device-status" aria-live="polite"></p>
             <label class="switch-row"><input type="checkbox" id="auto-sync-toggle" checked> <span><strong>Sincronização automática</strong><span class="field-hint">Desligue para voltar ao modo manual — os botões “Sincronizar agora”, “Enviar” e “Baixar” continuam funcionando.</span></span></label>
             <p class="hint" id="auto-sync-status" aria-live="polite"></p>
@@ -208,6 +208,15 @@
               <li>Em <strong>Permissions → Repository permissions</strong>, coloque <strong>Contents: Read and write</strong>. Não marque nenhuma outra permissão.</li>
               <li>Escolha uma validade curta (ex.: 30 ou 90 dias) e gere a chave. Copie-a na hora — ela só aparece uma vez — e cole no campo acima.</li>
             </ol></details>
+          </details>
+
+          <details class="admin-card">
+            <summary><span class="admin-card-title">Corrigir duplicatas</span></summary>
+            <p class="hint">Se as quantidades dobraram sozinhas (1 virou 2, 2 virou 4) ou a mesma carta aparece duas vezes, use este botão. Ele une as entradas repetidas da mesma carta e divide por 2 as quantidades pares. O botão mostra o que vai mudar e pede confirmação antes de aplicar. Depois de corrigir, abra o outro aparelho e deixe sincronizar antes de mexer nele — a correção é enviada sozinha.</p>
+            <div class="admin-actions">
+              <button class="secondary-btn" id="repair-duplicates" type="button">Verificar e corrigir duplicatas</button>
+            </div>
+            <p class="hint" id="repair-duplicates-status" aria-live="polite"></p>
           </details>
 
           <details class="admin-card">

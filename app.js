@@ -2410,6 +2410,50 @@ const MYP_TOKEN_KEY="pokecolecao.myp.token.v1";
 const SYNC_META_KEY="pokecolecao.sync.meta.v1";
 const SYNC_BACKUP_KEY="pokecolecao.sync.backup.v1";
 const LOCAL_DIRTY_KEY="pokecolecao.sync.localChangedAt.v1";
+const SYNC_SNAPSHOT_KEY="pokecolecao.sync.snapshot.v1";
+// v47: chave canônica da carta para mesclar e corrigir duplicatas. NÃO usa
+// o id: a v44/v45 mudou o id de cartas editadas, e o id antigo (no outro
+// aparelho) e o novo seriam tratados como duas cartas diferentes.
+function canonicalCardKey(c){return `${normalize(c.name||"")}|${stripZeros(c.localId||"")}|${normalize(c.setName||"")}|${c.lang||"pt-br"}|${c.condition||""}`}
+// Instantâneo da última coleção sincronizada (chave canônica → quantidade).
+// É a base da mesclagem em três vias: só o que mudou de verdade, em cada
+// lado, desde a última sincronização é somado — nunca a coleção inteira.
+function getSyncSnapshotQty(){try{const s=JSON.parse(localStorage.getItem(SYNC_SNAPSHOT_KEY)||"null");return s&&typeof s.qty==="object"?s.qty:{}}catch{return {}}}
+function saveSyncSnapshot(coll){
+  try{
+    const qty={};
+    for(const c of coll||[]){const k=canonicalCardKey(c);qty[k]=Math.max(qty[k]||0,Math.max(1,Number(c.quantity)||1))}
+    localStorage.setItem(SYNC_SNAPSHOT_KEY,JSON.stringify({savedAt:new Date().toISOString(),qty}));
+  }catch{}
+}
+function quantitiesByKey(list){const m={};for(const c of list||[]){const k=canonicalCardKey(c);m[k]=Math.max(m[k]||0,Math.max(1,Number(c.quantity)||1))}return m}
+function collectionsEqualQty(a,b){
+  const qa=quantitiesByKey(a),qb=quantitiesByKey(b);
+  const keys=new Set([...Object.keys(qa),...Object.keys(qb)]);
+  for(const k of keys){if((qa[k]||0)!==(qb[k]||0))return false}
+  return true;
+}
+function betterSyncEntry(a,b){
+  const aDet=!!a.details,bDet=!!b.details;
+  if(aDet!==bDet)return aDet;
+  const aImg=!!a.image,bImg=!!b.image;
+  if(aImg!==bImg)return aImg;
+  return (Number(a.priceUpdatedAt)||0)>(Number(b.priceUpdatedAt)||0);
+}
+function combineSyncEntries(a,b){
+  if(!a)return b?{...b}:null;
+  if(!b)return {...a};
+  const base=betterSyncEntry(a,b)?a:b;
+  const other=base===a?b:a;
+  const out={...base};
+  const ap=Number(a.priceUpdatedAt)||0,bp=Number(b.priceUpdatedAt)||0;
+  const priceSrc=bp>ap?b:a;
+  ["referencePrice","referenceAvgPrice","priceSource","mypInternalCode","mypCardCode","mypEditionCode","priceUpdatedAt"].forEach(f=>{if(priceSrc[f]!==undefined)out[f]=priceSrc[f]});
+  if(!out.details&&(a.details||b.details))out.details=a.details||b.details;
+  if(!out.image&&(a.image||b.image))out.image=a.image||b.image;
+  out.addedAt=Math.min(Number(a.addedAt)||Date.now(),Number(b.addedAt)||Date.now());
+  return out;
+}
 const SYNC_FILE_VERSION=1;
 
 // --- Zoom de imagem ---
@@ -2473,22 +2517,58 @@ function syncPayload(){
 function backupLocalCollection(){
   try{localStorage.setItem(SYNC_BACKUP_KEY,JSON.stringify({savedAt:new Date().toISOString(),collection}))}catch{}
 }
+// v47: a mesclagem antiga SOMAVA as quantidades sempre que os dois lados
+// tinham a mesma carta — e "os dois lados mudaram" acontecia toda hora
+// (qualquer salvamento, até de preço, marca o aparelho como alterado).
+// Resultado: 1 virava 2, 2 virava 4, e assim por diante, a cada sincronização.
+// A nova mesclagem é em três vias, com o instantâneo da última sincronização
+// como base, e é IDEMPOTENTE: mesclar uma coleção com ela mesma devolve a
+// mesma coleção. Regras por carta:
+// - só um lado mudou → vale o lado que mudou (inclusive remoção);
+// - os dois mudaram → soma só os deltas desde a base (ex.: base 1, telefone
+//   +1 e computador +1 → 3, e não 2+2=4);
+// - sem base (primeira mesclagem) → fica a MAIOR quantidade, nunca a soma;
+// - mesma carta duas vezes na mesma lista → uma entrada só, maior quantidade.
 function mergeCollections(localList,remoteList){
-  const map=new Map();
-  const keyOf=c=>`${c.id||""}|${c.lang||"pt-br"}|${c.condition||""}|${normalize(c.name||"")}|${stripZeros(c.localId||"")}`;
-  const put=c=>{
-    const k=keyOf(c);const ex=map.get(k);
-    if(!ex){map.set(k,{...c,quantity:Math.max(1,Number(c.quantity)||1)});return}
-    const merged={...ex};
-    merged.quantity=(Number(ex.quantity)||1)+(Number(c.quantity)||1);
-    const exP=Number(ex.priceUpdatedAt)||0,cP=Number(c.priceUpdatedAt)||0;
-    if(cP>exP){["referencePrice","referenceAvgPrice","priceSource","mypInternalCode","mypCardCode","mypEditionCode","priceUpdatedAt"].forEach(f=>{if(c[f]!==undefined)merged[f]=c[f]})}
-    if(!merged.details&&c.details)merged.details=c.details;
-    merged.addedAt=Math.min(Number(ex.addedAt)||Date.now(),Number(c.addedAt)||Date.now());
-    map.set(k,merged);
+  const base=getSyncSnapshotQty();
+  const byKey=list=>{
+    const m=new Map();
+    for(const c of list||[]){
+      const k=canonicalCardKey(c);
+      const q=Math.max(1,Number(c.quantity)||1);
+      const ex=m.get(k);
+      if(!ex){m.set(k,{entry:{...c},qty:q});continue}
+      if(q>ex.qty)ex.qty=q;
+      ex.entry=combineSyncEntries(ex.entry,c);
+    }
+    return m;
   };
-  (localList||[]).forEach(put);(remoteList||[]).forEach(put);
-  return [...map.values()];
+  const localMap=byKey(localList),remoteMap=byKey(remoteList);
+  const keys=new Set([...localMap.keys(),...remoteMap.keys(),...Object.keys(base)]);
+  const out=[];
+  for(const k of keys){
+    const l=localMap.get(k),r=remoteMap.get(k);
+    const lq=l?l.qty:0,rq=r?r.qty:0;
+    const hasBase=Object.prototype.hasOwnProperty.call(base,k);
+    let q;
+    if(!hasBase){
+      q=Math.max(lq,rq);
+    }else{
+      const bq=base[k];
+      const ld=lq-bq,rd=rq-bq;
+      if(ld===0&&rd===0)q=bq;
+      else if(ld===0)q=rq;
+      else if(rd===0)q=lq;
+      else q=bq+ld+rd;
+    }
+    q=Math.max(0,Math.floor(Number(q)||0));
+    if(q<=0)continue;
+    const merged=combineSyncEntries(l?.entry,r?.entry);
+    if(!merged)continue;
+    merged.quantity=q;
+    out.push(merged);
+  }
+  return out;
 }
 function applyRemoteSync(remoteData,mode,opts={}){
   backupLocalCollection();
@@ -2496,6 +2576,7 @@ function applyRemoteSync(remoteData,mode,opts={}){
   else collection=(Array.isArray(remoteData.collection)?remoteData.collection:[]).map(c=>({...c,quantity:Math.max(1,Number(c.quantity)||1)}));
   window.__pokesyncApplying=true;
   try{saveCollection()}finally{window.__pokesyncApplying=false}
+  saveSyncSnapshot(collection);
   const meta=getSyncMeta();
   const now=Date.now();
   saveSyncMeta({...meta,lastSyncAt:now,lastDownAt:now,lastRemoteUpdatedAt:remoteData.updatedAt||null});
@@ -2503,7 +2584,7 @@ function applyRemoteSync(remoteData,mode,opts={}){
   hideSyncConflict();
   hideLocalOnlyBanner();hideRemoteBanner();
   renderSyncInfo();
-  showToast(opts.toast||(mode==="merge"?"Coleções mescladas: quantidades somadas.":"Coleção substituída pela versão do GitHub."));
+  showToast(opts.toast||(mode==="merge"?"Coleções mescladas sem duplicar as quantidades.":"Coleção substituída pela versão do GitHub."));
 }
 let pendingRemote=null;
 function showSyncConflict(remoteData,remoteUpdatedMs){
@@ -2524,6 +2605,7 @@ async function putRemoteCollection(s,token,existing){
   if(!r.ok)throw await ghErrorFromResponse(r);
   const meta=getSyncMeta();const now=Date.now();
   saveSyncMeta({...meta,lastSyncAt:now,lastUpAt:now,lastRemoteUpdatedAt:payload.updatedAt});
+  saveSyncSnapshot(payload.collection);
   try{localStorage.removeItem(LOCAL_DIRTY_KEY)}catch{}
   return payload;
 }
@@ -2682,6 +2764,14 @@ async function autoSync(reason){
     const remoteNewer=remoteUpdatedMs>(meta.lastSyncAt||0);
     const localChanged=localHasUnsentChanges();
     if(remoteNewer&&localChanged){
+      // v47: se as quantidades já são iguais nos dois lados, não há o que
+      // mesclar (só preço/detalhes mudaram) — só envia a versão local.
+      if(collectionsEqualQty(collection,remoteData.collection)){
+        await putRemoteCollection(s,token,remote);
+        saveSyncMeta({...getSyncMeta(),lastAutoAt:now,lastAutoDir:"up",lastAutoError:""});
+        setSyncStatusLine(`Sincronizado às ${fmtTime(now)} · ${collection.length} ${collection.length===1?"carta":"cartas"}`);
+        renderSyncInfo();return true;
+      }
       // Os dois lados mudaram: mescla e envia o resultado (nunca apaga).
       backupLocalCollection();
       collection=mergeCollections(collection,remoteData.collection);
@@ -2857,6 +2947,7 @@ function initUpdateCheck(){
   });
   $("update-dismiss")?.addEventListener("click",()=>{updateDismissedVersion=updateBannerVersion;hideUpdateBanner()});
   $("check-update")?.addEventListener("click",()=>checkForAppUpdate(true));
+  initRepairDuplicates();
 }
 
 // --- Aviso de versão mais recente (só avisa, nunca substitui nada sozinho) ---
@@ -2876,6 +2967,71 @@ function hideRemoteBanner(){["sync-banner-collection"].forEach(id=>$(id)?.classL
 // app, a verificação já aplica a regra da versão mais nova (baixa, envia
 // ou mescla), em vez de só mostrar o aviso. O banner de "versão mais
 // recente" continua existindo como reserva para os botões manuais.
+// ==================== v47: corrigir duplicatas ====================
+// A mesclagem antiga dobrava as quantidades (1→2, 2→4). Esta correção une
+// as entradas repetidas da mesma carta e divide por 2 as quantidades pares
+// (uma duplicação só produz números pares). Pode rodar de novo se a
+// duplicação aconteceu mais de uma vez.
+function dedupeEntries(list){
+  const byKey=new Map();
+  for(const c of list||[]){
+    const k=canonicalCardKey(c);
+    const ex=byKey.get(k);
+    if(!ex){byKey.set(k,{...c,quantity:Math.max(1,Number(c.quantity)||1)});continue}
+    const q=Math.max(Number(ex.quantity)||1,Number(c.quantity)||1);
+    const merged=combineSyncEntries(ex,c);
+    merged.quantity=q;
+    byKey.set(k,merged);
+  }
+  return [...byKey.values()];
+}
+function analyzeDuplicates(){
+  const groups=new Map();
+  for(const c of collection){
+    const k=canonicalCardKey(c);
+    if(!groups.has(k))groups.set(k,[]);
+    groups.get(k).push(c);
+  }
+  const dupGroups=[...groups.values()].filter(g=>g.length>1);
+  const dupEntries=dupGroups.reduce((n,g)=>n+g.length-1,0);
+  // Contagem das quantidades a dividir depois de unir as duplicadas,
+  // para a prévia bater com o que o reparo vai fazer.
+  const halvable=dedupeEntries(collection).filter(c=>{const q=Math.max(1,Number(c.quantity)||1);return q>1&&q%2===0});
+  return {dupGroups,dupEntries,halvable};
+}
+function repairDuplicates(){
+  const before=collection.length;
+  let list=dedupeEntries(collection);
+  const removedEntries=before-list.length;
+  let halved=0;const examples=[];
+  list=list.map(c=>{
+    const q=Math.max(1,Number(c.quantity)||1);
+    if(q>1&&q%2===0){halved++;const nq=q/2;if(examples.length<3)examples.push(`${c.name}: ${q} → ${nq}`);return {...c,quantity:nq}}
+    return c;
+  });
+  collection=list;
+  saveCollection();
+  return {removedEntries,halved,examples,total:list.length};
+}
+function initRepairDuplicates(){
+  $("repair-duplicates")?.addEventListener("click",()=>{
+    const st=$("repair-duplicates-status");
+    const {dupEntries,halvable}=analyzeDuplicates();
+    if(!dupEntries&&!halvable.length){
+      if(st)st.textContent="Nenhuma duplicata encontrada — as entradas estão únicas e não há quantidades pares para corrigir.";
+      return;
+    }
+    const examples=halvable.slice(0,3).map(c=>`${c.name} ${(Number(c.quantity)||1)} → ${(Number(c.quantity)||1)/2}`).join("; ");
+    const parts=[];
+    if(dupEntries)parts.push(`${dupEntries} ${dupEntries===1?"entrada duplicada será unida":"entradas duplicadas serão unidas"}`);
+    if(halvable.length)parts.push(`${halvable.length} ${halvable.length===1?"quantidade será dividida":"quantidades serão divididas"} por 2${examples?` (ex.: ${examples})`:""}`);
+    if(!confirm(`Corrigir duplicatas? ${parts.join("; ")}.`))return;
+    const r=repairDuplicates();
+    if(st)st.textContent=`Corrigido: ${r.removedEntries} ${r.removedEntries===1?"entrada duplicada unida":"entradas duplicadas unidas"} e ${r.halved} ${r.halved===1?"quantidade dividida":"quantidades divididas"} por 2. A correção será enviada sozinha para o GitHub. Confira uma carta que você sabe a quantidade e, se ainda parecer dobrada, rode de novo.`;
+    showToast("Duplicatas corrigidas.");
+  });
+}
+
 // --- Aviso "só neste aparelho" depois de adicionar uma carta ---
 // v14: o aviso "só neste aparelho" virou uma linha discreta de status —
 // a sincronização agora é automática, não há mais ação manual a pedir.
