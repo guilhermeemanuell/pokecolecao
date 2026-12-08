@@ -978,6 +978,41 @@ function applyDetailsQuote(item){
   const pv=$("details-price-value");if(pv)pv.innerHTML=detailsPriceHtml(item);
   return true;
 }
+// v44: depois de trocar a identidade da carta (nome/número/coleção), busca a
+// carta certa no catálogo e atualiza imagem e características — a imagem
+// antiga era da impressão anterior e não muda sozinha.
+const identityRepairTried=new Set();
+function isCardImageStale(item){
+  if(!item||!item.image||item.image.startsWith("data:"))return false;
+  const m=String(item.image).match(/\/(\d+)\/high\.webp$/);
+  if(!m)return false;
+  return m[1]!==stripZeros(item.localId||"");
+}
+async function refreshCardIdentity(item){
+  identityRepairTried.add(itemKey(item));
+  try{
+    const row={name:cleanCsvName(item.name||""),setName:item.setName||"",localId:item.localId||"",setTotal:item.setTotal??null,quantity:Number(item.quantity)||1,condition:item.condition||"NM",lang:item.lang||"pt-br",manualPrice:null};
+    const catalog=await getCatalogCards();
+    const index=buildCsvCatalogIndex(catalog);
+    const rec=await recognizeCsvRow(row,index);
+    if(!rec)return false;
+    const display=rec.entry.names.get(row.lang)||rec.entry.names.get("en")||rec.entry.names.get("pt-br")||row.name;
+    const det=await fetchBestDetail(rec.entry.id);
+    item.id=rec.entry.id;
+    item.name=display;
+    if(det){
+      item.setName=det.set?.name||row.setName||item.setName;
+      item.localId=det.localId||row.localId||item.localId;
+      const detTotal=det.set?.printedTotal??det.set?.cardCount?.official;
+      if(Number.isFinite(Number(detTotal))&&Number(detTotal)>0)item.setTotal=Number(detTotal);
+      else if(row.setTotal!=null)item.setTotal=row.setTotal;
+      if(det.image)item.image=det.image+"/high.webp";
+      item.details=extractCardDetails(det);
+    }
+    saveCollection();
+    return true;
+  }catch{return false}
+}
 function openItemDetails(item){
   if(!item)return;
   const token=++detailsFetchToken;
@@ -1017,7 +1052,7 @@ function openItemDetails(item){
   $("myp-price-results")?.addEventListener("click",()=>{setTimeout(()=>applyDetailsQuote(item),80)});
   $("details-edit").onclick=()=>{const b=$("details-edit-box");if(b)b.classList.toggle("hidden")};
   $("details-edit-cancel").onclick=()=>$("details-edit-box")?.classList.add("hidden");
-  $("details-edit-save").onclick=()=>{
+  $("details-edit-save").onclick=async()=>{
     const q=Math.floor(Number($("details-edit-qty")?.value));
     if(Number.isFinite(q)&&q>=0){
       if(q===0){
@@ -1049,7 +1084,16 @@ function openItemDetails(item){
     const manualSet=Number.isFinite(manual)&&manual>=0;
     if(manualSet){item.referencePrice=manual;item.referenceAvgPrice=null;item.priceUpdatedAt=Date.now();item.priceSource="Manual";item.manualCheckedAt=null;item.manualPriceBackup=null}
     saveCollection();openItemDetails(item);
-    showToast(identityChanged&&!manualSet?"Carta atualizada. O preço foi descartado porque o nome/número mudou — use “Buscar cotação” para cotar de novo.":"Carta atualizada.");
+    // v44: a imagem é da impressão anterior — busca a imagem e os dados da
+    // impressão nova no catálogo.
+    if(identityChanged&&!manualSet){
+      showToast("Carta atualizada. Buscando a imagem e os dados da impressão nova…");
+      const ok=await refreshCardIdentity(item);
+      openItemDetails(item);
+      showToast(ok?"Imagem e dados atualizados para a impressão nova. Use “Buscar cotação” para cotar de novo.":"Não encontrei a impressão nova no catálogo — a imagem antiga foi mantida. Confira o nome e o número.");
+    }else{
+      showToast("Carta atualizada.");
+    }
   };
   $("details-remove").onclick=()=>{
     if(!confirm(`Remover “${item.name}” (${item.setName||""} · ${formatCardNumber(item)||""}) da coleção?`))return;
@@ -1069,6 +1113,11 @@ function openItemDetails(item){
       saveCollection();
       if(dlg.open)openItemDetails(item);
     })();
+  }
+  // v44: a imagem guardada é da impressão anterior (número da imagem
+  // diferente do número cadastrado) — atualiza sozinha ao abrir a ficha.
+  if(isCardImageStale(item)&&!identityRepairTried.has(itemKey(item))){
+    refreshCardIdentity(item).then(ok=>{if(ok&&dlg.open)openItemDetails(item)});
   }
 }
 // Página Valorização: total só com cartas cotadas, contagem com/sem cotação, carta mais valiosa e lista por carta.
