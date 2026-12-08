@@ -156,16 +156,6 @@
         <div class="section-heading"><div><h3>Administração</h3><p>Chaves de acesso, sincronização e cópia de segurança — tudo neste aparelho.</p></div></div>
         <p class="hint admin-warn">⚠️ As chaves de acesso ficam salvas só neste navegador. Isso não é um cofre: use uma chave fina do GitHub, só para o repositório privado da sincronização, com validade curta, e revogue-a se perder o aparelho. Nunca cole chaves de acesso em arquivos do repositório, na cópia de segurança ou em mensagens.</p>
         <div class="admin-grid">
-          <details class="admin-card" id="unrecognized-card">
-            <summary><span class="admin-card-title">Cartas não reconhecidas</span><span class="admin-card-count" id="unrecognized-count"></span></summary>
-            <p class="hint">Quando o leitor não consegue identificar uma carta — ou uma linha do CSV não é reconhecida na importação — ela aparece aqui com a foto e o texto lido (ou os dados da linha do CSV). Corrija o nome no campo abaixo e toque em “Buscar” para encontrar a carta certa no catálogo, ou toque em “Adicionar manualmente” para cadastrar a carta à mão, mesmo sem ela estar no catálogo.</p>
-            <div id="unrecognized-list"></div>
-            <div class="admin-actions">
-              <button class="secondary-btn" id="unrecognized-clear" type="button">Excluir todas</button>
-            </div>
-            <p class="hint" id="unrecognized-status" aria-live="polite"></p>
-          </details>
-
           <details class="admin-card">
             <summary><span class="admin-card-title">GitHub — sincronização entre dispositivos</span></summary>
             <p class="hint">A coleção é enviada para um arquivo JSON num repositório <strong>privado</strong> seu. A sincronização é <strong>automática</strong>: toda alteração é enviada sozinha e o app busca a versão mais nova ao abrir, ao voltar para a aba e a cada 5 minutos. Se os dois aparelhos mudarem, as coleções são mescladas sem dobrar as quantidades: cartas iguais ficam com a maior quantidade, e só o que cada aparelho adicionou de novo desde a última sincronização é somado.</p>
