@@ -1,1 +1,1892 @@
-[{"_exemplo":true,"id":"base1-58","lang":"en","localId":"58","name":"Pikachu","setName":"Base Set"},{"_exemplo":true,"id":"base1-4","lang":"en","localId":"4","name":"Charizard","setName":"Base Set"}]
+[
+  {
+    "id": "sv10.5w-053",
+    "name": "Mienshao",
+    "localId": "053",
+    "setTotal": null,
+    "setName": "White Flare",
+    "lang": "en",
+    "manualPrice": 0.1
+  },
+  {
+    "id": "sv03.5-055",
+    "name": "Golduck",
+    "localId": "055",
+    "setTotal": 165,
+    "setName": "151",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-055",
+    "name": "Huntail",
+    "localId": "055",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-016",
+    "name": "Litwick",
+    "localId": "016",
+    "setTotal": 86,
+    "setName": "White Flare",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "me01-020",
+    "name": "Ninetales",
+    "localId": "020",
+    "setTotal": 132,
+    "setName": "Mega Evolution",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08-016",
+    "name": "Vulpix",
+    "localId": "016",
+    "setTotal": 191,
+    "setName": "Surging Sparks",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08-029",
+    "name": "Fuecoco",
+    "localId": "029",
+    "setTotal": 191,
+    "setName": "Surging Sparks",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv03.5-106",
+    "name": "Hitmonlee",
+    "localId": "106",
+    "setTotal": 165,
+    "setName": "151",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "swsh12-091",
+    "name": "Phanpy",
+    "localId": "091",
+    "setTotal": 195,
+    "setName": "Silver Tempest",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "me01-069",
+    "name": "Sandslash",
+    "localId": "069",
+    "setTotal": 132,
+    "setName": "Mega Evolution",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-052",
+    "name": "Crustle",
+    "localId": "052",
+    "setTotal": 86,
+    "setName": "Black Bolt",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-037",
+    "name": "Houndour da Equipe Rocket",
+    "localId": "037",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-046",
+    "name": "Staryu da Misty",
+    "localId": "046",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-079",
+    "name": "Dunsparce",
+    "localId": "079",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "me01-008",
+    "name": "Chikorita",
+    "localId": "008",
+    "setTotal": 132,
+    "setName": "Mega Evolution",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-006",
+    "name": "Breloom",
+    "localId": "006",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-015",
+    "name": "Blipbug da Equipe Rocket",
+    "localId": "015",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "me01-004",
+    "name": "Exeggcute",
+    "localId": "004",
+    "setTotal": 132,
+    "setName": "Mega Evolution",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-008",
+    "name": "Maractus",
+    "localId": "008",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-004",
+    "name": "Pansage",
+    "localId": "004",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv09-004",
+    "name": "Paras",
+    "localId": "004",
+    "setTotal": 159,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-001",
+    "name": "Snivy",
+    "localId": "001",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-009",
+    "name": "Karrablast",
+    "localId": "009",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-007",
+    "name": "Roselia da Cíntia",
+    "localId": "007",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv03.5-013",
+    "name": "Weedle",
+    "localId": "013",
+    "setTotal": 165,
+    "setName": "151",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv09-001",
+    "name": "Caterpie",
+    "localId": "001",
+    "setTotal": 159,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv05-071",
+    "name": "Duosion",
+    "localId": "071",
+    "setTotal": 162,
+    "setName": "Temporal Forces",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv04.5-030",
+    "name": "Chimecho",
+    "localId": "030",
+    "setTotal": 91,
+    "setName": "Paldean Fates",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv04.5-033",
+    "name": "Swoobat",
+    "localId": "033",
+    "setTotal": 91,
+    "setName": "Paldean Fates",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv06-145",
+    "name": "Carmine",
+    "localId": "145",
+    "setTotal": 167,
+    "setName": "Twilight Masquerade",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-161",
+    "name": "Sanduíche do Arven",
+    "localId": "161",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv07-097",
+    "name": "Bombirdier",
+    "localId": "097",
+    "setTotal": 142,
+    "setName": "Stellar Crown",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv07-094",
+    "name": "Impidimp",
+    "localId": "094",
+    "setTotal": 142,
+    "setName": "Stellar Crown",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv09-096",
+    "name": "Purrloin do N",
+    "localId": "096",
+    "setTotal": 159,
+    "setName": "Journey Together",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-118",
+    "name": "Nidorino da Equipe Rocket",
+    "localId": "118",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-138",
+    "name": "Maschiff do Arven",
+    "localId": "138",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-057",
+    "name": "Sandile",
+    "localId": "057",
+    "setTotal": 86,
+    "setName": "Black Bolt",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-058",
+    "name": "Scrafty",
+    "localId": "058",
+    "setTotal": 86,
+    "setName": "White Flare",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv06-117",
+    "name": "Scolipede",
+    "localId": "117",
+    "setTotal": 167,
+    "setName": "Twilight Masquerade",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-063",
+    "name": "Vullaby",
+    "localId": "063",
+    "setTotal": 86,
+    "setName": "White Flare",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-056",
+    "name": "Liepard",
+    "localId": "056",
+    "setTotal": 86,
+    "setName": "White Flare",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-059",
+    "name": "Trubbish",
+    "localId": "059",
+    "setTotal": 86,
+    "setName": "White Flare",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-052",
+    "name": "Hippopotas",
+    "localId": "052",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "swsh12-099",
+    "name": "Sandygast",
+    "localId": "099",
+    "setTotal": 195,
+    "setName": "Silver Tempest",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv09-076",
+    "name": "Cubone",
+    "localId": "076",
+    "setTotal": 159,
+    "setName": "Journey Together",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "swsh11-101",
+    "name": "Relicanth",
+    "localId": "101",
+    "setTotal": 196,
+    "setName": "Lost Origin",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv06-111",
+    "name": "Okidogi",
+    "localId": "111",
+    "setTotal": 167,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "swsh11-095",
+    "name": "Gligar",
+    "localId": "095",
+    "setTotal": 196,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-073",
+    "name": "Unfezant",
+    "localId": "073",
+    "setTotal": 86,
+    "setName": "Black Bolt",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-053",
+    "name": "Milotic da Cíntia",
+    "localId": "053",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-059",
+    "name": "Snover",
+    "localId": "059",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-083",
+    "name": "Baltoy do Steven",
+    "localId": "083",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv09-102",
+    "name": "Escavalier",
+    "localId": "102",
+    "setTotal": 159,
+    "setName": "Journey Together",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv09-123",
+    "name": "Tropius",
+    "localId": "123",
+    "setTotal": 159,
+    "setName": "Journey Together",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv09-132",
+    "name": "Greedent",
+    "localId": "132",
+    "setTotal": 159,
+    "setName": "Journey Together",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv09-139",
+    "name": "Lechonk",
+    "localId": "139",
+    "setTotal": 159,
+    "setName": "Journey Together",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "me01-109",
+    "name": "Yungoos",
+    "localId": "109",
+    "setTotal": 132,
+    "setName": "Mega Evolution",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "me01-097",
+    "name": "Tinkatuff",
+    "localId": "097",
+    "setTotal": 132,
+    "setName": "Mega Evolution",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "me01-099",
+    "name": "Gholdengo",
+    "localId": "099",
+    "setTotal": 132,
+    "setName": "Mega Evolution",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv03.5-086",
+    "name": "Seel",
+    "localId": "086",
+    "setTotal": 165,
+    "setName": "151",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv03-158",
+    "name": "Dragonair",
+    "localId": "158",
+    "setTotal": 197,
+    "setName": "Obsidian Flames",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv04.5-016",
+    "name": "Lapras",
+    "localId": "016",
+    "setTotal": 91,
+    "setName": "Paldean Fates",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv04.5-028",
+    "name": "Kirlia",
+    "localId": "028",
+    "setTotal": 91,
+    "setName": "Paldean Fates",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv02-066",
+    "name": "Voltorb",
+    "localId": "066",
+    "setTotal": 193,
+    "setName": "Paldea Evolved",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-018",
+    "name": "Slowpoke",
+    "localId": "018",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-021",
+    "name": "Seaking",
+    "localId": "21",
+    "setTotal": 131,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-024",
+    "name": "Suicune",
+    "localId": "024",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-039",
+    "name": "Aromatisse",
+    "localId": "039",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-074",
+    "name": "Eevee",
+    "localId": "74",
+    "setTotal": 131,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-078",
+    "name": "Noctowl",
+    "localId": "078",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-083",
+    "name": "Buneary",
+    "localId": "083",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-087",
+    "name": "Shaymin",
+    "localId": "087",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-090",
+    "name": "Noibat",
+    "localId": "090",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08-051",
+    "name": "Quaxwell",
+    "localId": "051",
+    "setTotal": 191,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv05-068",
+    "name": "Bronzor",
+    "localId": "068",
+    "setTotal": 162,
+    "setName": "Temporal Forces",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv05-076",
+    "name": "Ribombee",
+    "localId": "076",
+    "setTotal": 162,
+    "setName": "Temporal Forces",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv06-072",
+    "name": "Morpeko",
+    "localId": "072",
+    "setTotal": 167,
+    "setName": "Twilight Masquerade",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv06-075",
+    "name": "Wattrel",
+    "localId": "075",
+    "setTotal": 167,
+    "setName": "Twilight Masquerade",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv06-081",
+    "name": "Kadabra",
+    "localId": "081",
+    "setTotal": 167,
+    "setName": "Twilight Masquerade",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-016",
+    "name": "Volcarona",
+    "localId": "016",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-024",
+    "name": "Alomomola",
+    "localId": "024",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-031",
+    "name": "Eelektrik",
+    "localId": "031",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-032",
+    "name": "Eelektross",
+    "localId": "032",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-035",
+    "name": "Munna",
+    "localId": "035",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-050",
+    "name": "Throh",
+    "localId": "50",
+    "setTotal": 172,
+    "setName": "Black Bolt",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-055",
+    "name": "Whirlipede",
+    "localId": "055",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-056",
+    "name": "Scolipede",
+    "localId": "056",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-059",
+    "name": "Krookodile",
+    "localId": "059",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-060",
+    "name": "Escavalier",
+    "localId": "060",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-061",
+    "name": "Klink",
+    "localId": "061",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-063",
+    "name": "Klinklang",
+    "localId": "063",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-072",
+    "name": "Tranquill",
+    "localId": "072",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-075",
+    "name": "Minccino",
+    "localId": "075",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv04.5-076",
+    "name": "Artazon",
+    "localId": "076",
+    "setTotal": 91,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-001",
+    "name": "Exeggcute",
+    "localId": "001",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-053",
+    "name": "Hippowdon",
+    "localId": "053",
+    "setTotal": 131,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-012",
+    "name": "Pignite",
+    "localId": "012",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-019",
+    "name": "Heatmor",
+    "localId": "019",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-002",
+    "name": "Swadloon",
+    "localId": "002",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-021",
+    "name": "Oshawott",
+    "localId": "021",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-022",
+    "name": "Dewott",
+    "localId": "022",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-027",
+    "name": "Vanillite",
+    "localId": "027",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-028",
+    "name": "Vanillish",
+    "localId": "028",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-029",
+    "name": "Vanilluxe",
+    "localId": "029",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-003",
+    "name": "Leavanny",
+    "localId": "003",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-032",
+    "name": "Zebstrika",
+    "localId": "032",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-036",
+    "name": "Woobat",
+    "localId": "036",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-039",
+    "name": "Yamask",
+    "localId": "039",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-004",
+    "name": "Cottonee",
+    "localId": "004",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-041",
+    "name": "Gothita",
+    "localId": "041",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-042",
+    "name": "Gothorita",
+    "localId": "042",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-046",
+    "name": "Roggenrola",
+    "localId": "046",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-049",
+    "name": "Sawk",
+    "localId": "049",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-006",
+    "name": "Deerling",
+    "localId": "6",
+    "setTotal": 173,
+    "setName": "White Flare",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-072",
+    "name": "Patrat",
+    "localId": "072",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-073",
+    "name": "Watchog",
+    "localId": "073",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-076",
+    "name": "Stoutland",
+    "localId": "076",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-009",
+    "name": "Accelgor",
+    "localId": "009",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "me02.5-034",
+    "name": "Salandit",
+    "localId": "034",
+    "setTotal": 217,
+    "setName": "Ascended Heroes",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-013",
+    "name": "Darumaka",
+    "localId": "013",
+    "setTotal": 86,
+    "setName": "Black Bolt",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-014",
+    "name": "Darmanitan",
+    "localId": "014",
+    "setTotal": 86,
+    "setName": "Black Bolt",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-019",
+    "name": "Tympole",
+    "localId": "019",
+    "setTotal": 86,
+    "setName": "Black Bolt",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-020",
+    "name": "Palpitoad",
+    "localId": "020",
+    "setTotal": 86,
+    "setName": "Black Bolt",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-036",
+    "name": "Musharna",
+    "localId": "036",
+    "setTotal": 86,
+    "setName": "Black Bolt",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-038",
+    "name": "Duosion",
+    "localId": "038",
+    "setTotal": 86,
+    "setName": "Black Bolt",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-042",
+    "name": "Golett",
+    "localId": "042",
+    "setTotal": 86,
+    "setName": "Black Bolt",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-043",
+    "name": "Golurk",
+    "localId": "043",
+    "setTotal": 86,
+    "setName": "Black Bolt",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5b-069",
+    "name": "Fraxure",
+    "localId": "069",
+    "setTotal": 86,
+    "setName": "Black Bolt",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-100",
+    "name": "Medicham",
+    "localId": "100",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-120",
+    "name": "Zubat da Equipe Rocket",
+    "localId": "120",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-123",
+    "name": "Grimer da Equipe Rocket",
+    "localId": "123",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-130",
+    "name": "Purrloin da Marine",
+    "localId": "130",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-134",
+    "name": "Impidimp da Marine",
+    "localId": "134",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-137",
+    "name": "Morpeko da Marine",
+    "localId": "137",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-021",
+    "name": "Smoliv",
+    "localId": "021",
+    "setTotal": 182,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-041",
+    "name": "Combusken",
+    "localId": "041",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-068",
+    "name": "Electabuzz",
+    "localId": "068",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-079",
+    "name": "Drowzee da Equipe Rocket",
+    "localId": "079",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10-085",
+    "name": "Chingling da Equipe Rocket",
+    "localId": "085",
+    "setTotal": 182,
+    "setName": "Destined Rivals",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv09-103",
+    "name": "Klink do N",
+    "localId": "103",
+    "setTotal": 159,
+    "setName": "Journey Together",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv09-119",
+    "name": "Furret",
+    "localId": "119",
+    "setTotal": 159,
+    "setName": "Journey Together",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv09-137",
+    "name": "Cramorant",
+    "localId": "137",
+    "setTotal": 159,
+    "setName": "Journey Together",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "me01-107",
+    "name": "Buneary",
+    "localId": "107",
+    "setTotal": 132,
+    "setName": "Mega Evolution",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "me01-111",
+    "name": "Stufful",
+    "localId": "111",
+    "setTotal": 132,
+    "setName": "Mega Evolution",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "me01-112",
+    "name": "Bewear",
+    "localId": "112",
+    "setTotal": 132,
+    "setName": "Mega Evolution",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "me01-015",
+    "name": "Shiftry",
+    "localId": "015",
+    "setTotal": 132,
+    "setName": "Mega Evolution",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "me01-044",
+    "name": "Eiscue",
+    "localId": "044",
+    "setTotal": 132,
+    "setName": "Mega Evolution",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "me01-073",
+    "name": "Hariyama",
+    "localId": "073",
+    "setTotal": 132,
+    "setName": "Mega Evolution",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "me01-092",
+    "name": "Grafaiai",
+    "localId": "092",
+    "setTotal": 132,
+    "setName": "Mega Evolution",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "me01-093",
+    "name": "Steelix",
+    "localId": "093",
+    "setTotal": 132,
+    "setName": "Mega Evolution",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv03.5-129",
+    "name": "Magikarp",
+    "localId": "129",
+    "setTotal": 165,
+    "setName": "151",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv03.5-016",
+    "name": "Pidgey",
+    "localId": "016",
+    "setTotal": 165,
+    "setName": "151",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv03.5-019",
+    "name": "Rattata",
+    "localId": "019",
+    "setTotal": 165,
+    "setName": "151",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv03.5-020",
+    "name": "Raticate",
+    "localId": "020",
+    "setTotal": 165,
+    "setName": "151",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv03-012",
+    "name": "Trevenant",
+    "localId": "012",
+    "setTotal": 197,
+    "setName": "Obsidian Flames",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv03-148",
+    "name": "Pawniard",
+    "localId": "148",
+    "setTotal": 197,
+    "setName": "Obsidian Flames",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv03-178",
+    "name": "Skwovet",
+    "localId": "178",
+    "setTotal": 197,
+    "setName": "Obsidian Flames",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv04.5-023",
+    "name": "Exeggcute",
+    "localId": "023",
+    "setTotal": 91,
+    "setName": "Paldean Fates",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv04.5-009",
+    "name": "Magmar",
+    "localId": "009",
+    "setTotal": 91,
+    "setName": "Paldean Fates",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv04-111",
+    "name": "Golbat",
+    "localId": "111",
+    "setTotal": 182,
+    "setName": "Paradox Rift",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv04-121",
+    "name": "Morpeko",
+    "localId": "121",
+    "setTotal": 182,
+    "setName": "Paradox Rift",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv04-154",
+    "name": "Tandemaus",
+    "localId": "154",
+    "setTotal": 182,
+    "setName": "Paradox Rift",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv04-083",
+    "name": "Tinkatink",
+    "localId": "083",
+    "setTotal": 182,
+    "setName": "Paradox Rift",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-016",
+    "name": "Pyroar",
+    "localId": "016",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-020",
+    "name": "Goldeen",
+    "localId": "020",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-038",
+    "name": "Spritzee",
+    "localId": "038",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-004",
+    "name": "Budew",
+    "localId": "004",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-047",
+    "name": "Larvitar",
+    "localId": "047",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-048",
+    "name": "Pupitar",
+    "localId": "048",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-050",
+    "name": "Riolu",
+    "localId": "050",
+    "setTotal": 131,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-061",
+    "name": "Sneasel",
+    "localId": "061",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-062",
+    "name": "Houndour",
+    "localId": "062",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-007",
+    "name": "Cottonee",
+    "localId": "007",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-081",
+    "name": "Miltank",
+    "localId": "081",
+    "setTotal": 131,
+    "setName": "Prismatic Evolutions",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv07-002",
+    "name": "Ledyba",
+    "localId": "002",
+    "setTotal": 142,
+    "setName": "Stellar Crown",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv07-020",
+    "name": "Rapidash",
+    "localId": "020",
+    "setTotal": 142,
+    "setName": "Stellar Crown",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "swsh12-109",
+    "name": "Croagunk",
+    "localId": "109",
+    "setTotal": 195,
+    "setName": "Silver Tempest",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08-013",
+    "name": "Rellor",
+    "localId": "013",
+    "setTotal": 191,
+    "setName": "Surging Sparks",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08-028",
+    "name": "Centiskorch",
+    "localId": "028",
+    "setTotal": 191,
+    "setName": "Surging Sparks",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08-066",
+    "name": "Wattrel",
+    "localId": "066",
+    "setTotal": 191,
+    "setName": "Surging Sparks",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv01-162",
+    "name": "Squawkabilly",
+    "localId": "162",
+    "setTotal": 198,
+    "setName": "Scarlet & Violet",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv05-127",
+    "name": "Noctowl",
+    "localId": "127",
+    "setTotal": 162,
+    "setName": "Temporal Forces",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv05-002",
+    "name": "Pineco",
+    "localId": "002",
+    "setTotal": 162,
+    "setName": "Temporal Forces",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv05-020",
+    "name": "Bramblin",
+    "localId": "020",
+    "setTotal": 162,
+    "setName": "Temporal Forces",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv06-012",
+    "name": "Phantump",
+    "localId": "012",
+    "setTotal": 167,
+    "setName": "Twilight Masquerade",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv06-085",
+    "name": "Chimecho",
+    "localId": "085",
+    "setTotal": 167,
+    "setName": "Twilight Masquerade",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-011",
+    "name": "Tepig",
+    "localId": "011",
+    "setTotal": 86,
+    "setName": "White Flare",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-014",
+    "name": "Pansear",
+    "localId": "014",
+    "setTotal": 86,
+    "setName": "White Flare",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-037",
+    "name": "Swoobat",
+    "localId": "037",
+    "setTotal": 86,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-047",
+    "name": "Boldore",
+    "localId": "047",
+    "setTotal": 86,
+    "setName": "White Flare",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv10.5w-052",
+    "name": "Mienfoo",
+    "localId": "052",
+    "setTotal": 86,
+    "setName": "White Flare",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv03.5-010",
+    "name": "Caterpie",
+    "localId": "010",
+    "setTotal": 165,
+    "setName": "151",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv09-046",
+    "name": "Golem de Alola",
+    "localId": "046",
+    "setTotal": 159,
+    "setName": "Journey Together",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv07-118",
+    "name": "Rotom Ventilador",
+    "localId": "118",
+    "setTotal": 142,
+    "setName": "Stellar Crown",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv05-148",
+    "name": "Laboratório Metálico",
+    "localId": "148",
+    "setTotal": 162,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-102",
+    "name": "Kit Caça-inseto",
+    "localId": "102",
+    "setTotal": 180,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-114",
+    "name": "Tarsila",
+    "localId": "114",
+    "setTotal": 131,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-098",
+    "name": "Treino de Faixa Preta",
+    "localId": "098",
+    "setTotal": 131,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-110",
+    "name": "Trompete de Vidro",
+    "localId": "110",
+    "setTotal": 131,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-100",
+    "name": "Urzy",
+    "localId": "100",
+    "setTotal": 131,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-112",
+    "name": "Dom Secreto da Janine",
+    "localId": "112",
+    "setTotal": 131,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-111",
+    "name": "Fruta Meraçá",
+    "localId": "111",
+    "setTotal": 131,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-107",
+    "name": "Liderança do Explorador",
+    "localId": "107",
+    "setTotal": 131,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv04.5-082",
+    "name": "Noêmia",
+    "localId": "082",
+    "setTotal": 91,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-124",
+    "name": "Pesquisa de Professores",
+    "localId": "124",
+    "setTotal": 131,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-115",
+    "name": "Talento do Lauro",
+    "localId": "115",
+    "setTotal": 131,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-042",
+    "name": "Cauda Brado",
+    "localId": "042",
+    "setTotal": 131,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv09-044",
+    "name": "Golem de Alola",
+    "localId": "044",
+    "setTotal": 159,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv08.5-055",
+    "name": "Presa Grande",
+    "localId": "055",
+    "setTotal": 131,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  },
+  {
+    "id": "sv09-106",
+    "name": "Stunfisk de Galar",
+    "localId": "106",
+    "setTotal": 190,
+    "setName": "",
+    "lang": "pt-br",
+    "manualPrice": null
+  }
+]
