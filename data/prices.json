@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-07T02:17:47.461Z",
+  "updatedAt": "2026-12-08T22:26:06.041Z",
   "source": "MYP Cards",
   "note": "Preços de cartas avulsas não graduadas (menor preço e média anunciados), em BRL. Valores podem não refletir a condição específica da carta física.",
   "prices": [
@@ -8,24 +8,28 @@
       "name": "Pikachu",
       "localId": "58",
       "setName": "Base Set",
-      "min_price": null,
-      "avg_price": null,
-      "myp_internal_code": null,
-      "myp_card_code": null,
-      "myp_edition_code": null,
-      "edition": null
+      "min_price": 19.9,
+      "avg_price": 105.32,
+      "myp_internal_code": 33752,
+      "myp_card_code": "pokemon_bs_058/102",
+      "myp_edition_code": "BS",
+      "name_en": "Pikachu",
+      "edition": "Coleção Básica",
+      "checkedAt": "2026-12-08T22:25:57.571Z"
     },
     {
       "id": "base1-4",
       "name": "Charizard",
       "localId": "4",
       "setName": "Base Set",
-      "min_price": null,
-      "avg_price": null,
-      "myp_internal_code": null,
-      "myp_card_code": null,
-      "myp_edition_code": null,
-      "edition": null
+      "min_price": 2200,
+      "avg_price": 4330,
+      "myp_internal_code": 33004,
+      "myp_card_code": "pokemon_b2_004/130",
+      "myp_edition_code": "B2",
+      "name_en": "Charizard",
+      "edition": "Coleção Básica 2",
+      "checkedAt": "2026-12-08T22:25:57.571Z"
     }
   ]
 }
