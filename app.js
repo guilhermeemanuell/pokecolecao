@@ -2371,8 +2371,30 @@ function trainerNameVariants(name){
 // (EN, Temporal Forces 148/162) — sem o apelido, o nome não casa no
 // catálogo e a carta fica sem imagem. Verificado na Bulbapedia (nome em
 // PT-BR) e no MYP Cards.
+// v60: nomes em português que diferem do nome em inglês no catálogo
+// (TCGdex só tem o nome em inglês). Verificados contra Bulbapedia, MYP
+// Cards e o catálogo TCGdex ao vivo em 2026-12-08 — todos existem no
+// catálogo EN. A chave é o nome em português normalizado (minúsculas, sem
+// acento); o valor é o nome em inglês. O nameVariants() aplica o apelido
+// em todas as buscas por nome (reconhecimento, seletor de imagem, cadastro
+// manual, CSV, leitor e preenchimento automático).
 const CARD_NAME_PT_EN={
-  "laboratorio metalico":"Full Metal Lab"
+  "laboratorio metalico":"Full Metal Lab",
+  "fruta meraca":"Haban Berry",
+  "kit caca-inseto":"Bug Catching Set",
+  "lideranca do explorador":"Explorer's Guidance",
+  "noemia":"Nemona",
+  "pesquisa de professores":"Professor's Research",
+  "talento do lauro":"Larry's Skill",
+  "tarsila":"Lacey",
+  "treino de faixa preta":"Black Belt's Training",
+  "trompete de vidro":"Glass Trumpet",
+  "urzy":"Briar",
+  "cauda brado":"Scream Tail",
+  "geodude de alola":"Alolan Geodude",
+  "golem de alola":"Alolan Golem",
+  "presa grande":"Great Tusk",
+  "stunfisk de galar":"Galarian Stunfisk"
 };
 function cardNameAlias(nameNorm){
   const n=normalize(nameNorm);
@@ -3181,7 +3203,7 @@ function showUpdateBanner(version){
   updateBannerVersion=version;
   const b=$("update-banner");if(!b)return;
   const t=$("update-banner-text");
-  if(t)t.textContent=`Nova versão disponível (${version}) — você está na ${APP_VERSION}. Toque em Atualizar para usar a versão nova.`;
+  if(t)t.textContent=`Nova versão disponível (${displayVersion(version)}) — você está na ${displayVersion(APP_VERSION)}. Toque em Atualizar para usar a versão nova.`;
   b.classList.remove("hidden");
 }
 function hideUpdateBanner(){const b=$("update-banner");if(b)b.classList.add("hidden")}
@@ -3197,22 +3219,32 @@ async function checkForAppUpdate(manual){
       return version;
     }
     hideUpdateBanner();
-    if(manual){const st=$("update-status");if(st)st.textContent=`Você está na versão mais recente (${APP_VERSION}).`}
+    if(manual){const st=$("update-status");if(st)st.textContent=`Você está na versão mais recente (${displayVersion(APP_VERSION)}).`}
     return null;
   }catch(err){
     if(manual){const st=$("update-status");if(st)st.textContent="Não foi possível verificar a atualização agora (sem internet?). Tente de novo mais tarde."}
     return null;
   }finally{updateCheckRunning=false}
 }
+// v60: o chip mostra a versão no formato 0.60 (major.minor). A versão
+// interna N (60) vira "0.60"; na versão 100 vira "1.00", 101 vira "1.01",
+// e assim por diante até "2.00". O APP_VERSION interno continua "v60"
+// (o nome do cache do service worker não muda).
+function displayVersion(v){
+  const n=parseInt(String(v||"").replace(/^v/i,""),10);
+  if(!Number.isFinite(n))return String(v||"");
+  return `v${Math.floor(n/100)}.${String(n%100).padStart(2,"0")}`;
+}
 function renderAppVersion(){
   // Chip do topo, rodapé e selo do Admin: tudo preenchido aqui a partir de
   // APP_VERSION (version.js), para não haver mais de uma fonte.
+  const dv=displayVersion(APP_VERSION);
   const el=$("app-version");
-  if(el)el.textContent=`PokéColeção ${APP_VERSION} — se este selo mostrar uma versão mais antiga, o aparelho ainda está com o PWA em cache antigo: feche o app e reabra.`;
+  if(el)el.textContent=`PokéColeção ${dv} — se este selo mostrar uma versão mais antiga, o aparelho ainda está com o PWA em cache antigo: feche o app e reabra.`;
   const chip=$("version-chip");
-  if(chip)chip.textContent=APP_VERSION;
+  if(chip)chip.textContent=dv;
   const foot=$("app-footer-version");
-  if(foot)foot.textContent=`PokéColeção ${APP_VERSION} · Reconhecimento local experimental`;
+  if(foot)foot.textContent=`PokéColeção ${dv} · Reconhecimento local experimental`;
 }
 // v46: o botão "Atualizar agora" nunca funcionou de verdade. Causas:
 // (1) o fetch do service worker e o reg.update() respeitavam o cache HTTP
