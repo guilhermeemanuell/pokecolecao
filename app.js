@@ -303,7 +303,7 @@ function scoreCsvName(entry,nameNorm){
     // v20: compara o nome da linha com TODAS as variantes do nome do
     // catálogo (PT e EN) — ex.: "houndour da equipe rocket" casa com
     // "team rocket s houndour" via trainerNameVariants.
-    for(const nn of trainerNameVariants(n)){
+    for(const nn of nameVariants(n)){
       if(nn===nameNorm)return 100;
       const d=levenshtein(nn,nameNorm);
       if(d===1&&nn.length>=6)best=Math.max(best,80);
@@ -319,7 +319,7 @@ function scoreCsvName(entry,nameNorm){
 function csvFindNameEntries(nameNorm,index){
   // v20: além do nome, busca também cada variante de treinador (PT<->EN);
   // a primeira variante que casar exatamente vale como nome exato (100).
-  const variants=trainerNameVariants(nameNorm);
+  const variants=nameVariants(nameNorm);
   for(const v of variants){
     const exact=index.byName.get(v)||[];
     if(exact.length)return {entries:exact,score:100};
@@ -371,9 +371,9 @@ async function recognizeByNumberTotal(row,index){
   // o topo. Compara todas as variantes (PT e EN) dos dois lados.
   const byNameSim=e=>{
     let best=0;
-    const rowVariants=trainerNameVariants(nameNorm);
+    const rowVariants=nameVariants(nameNorm);
     for(const n of e.names.values()){
-      for(const catVariant of trainerNameVariants(n)){
+      for(const catVariant of nameVariants(n)){
         for(const rowVariant of rowVariants){
           if(catVariant===rowVariant)return 100;
           best=Math.max(best,tokenSimilarity(catVariant,rowVariant));
@@ -1081,6 +1081,12 @@ async function showImagePicker(item){
     const index=buildCsvCatalogIndex(catalog);
     const nameNorm=normalize(cleanCsvName(item.name||""));
     let entries=index.byName.get(nameNorm)||[];
+    // v56: o nome pode estar em português ("Laboratório Metálico") e o
+    // catálogo em inglês ("Full Metal Lab") — inclui o apelido na busca.
+    const alias=cardNameAlias(item.name||"");
+    if(alias){
+      for(const e of index.byName.get(alias)||[])if(!entries.some(x=>x.id===e.id))entries.push(e);
+    }
     // Com número, mostra só as impressões com esse número.
     const num=stripZeros(item.localId||"");
     if(num)entries=entries.filter(e=>e.localIds.has(num));
@@ -2242,6 +2248,27 @@ function trainerNameVariants(name){
   }
   return out;
 }
+// v56: nomes de cartas que mudam entre PT e EN (a tradução brasileira
+// não é literal). Ex.: "Laboratório Metálico" (PT) é "Full Metal Lab"
+// (EN, Temporal Forces 148/162) — sem o apelido, o nome não casa no
+// catálogo e a carta fica sem imagem. Verificado na Bulbapedia (nome em
+// PT-BR) e no MYP Cards.
+const CARD_NAME_PT_EN={
+  "laboratorio metalico":"Full Metal Lab"
+};
+function cardNameAlias(nameNorm){
+  const n=normalize(nameNorm);
+  if(CARD_NAME_PT_EN[n])return normalize(CARD_NAME_PT_EN[n]);
+  const pt=Object.keys(CARD_NAME_PT_EN).find(k=>normalize(CARD_NAME_PT_EN[k])===n);
+  return pt?normalize(pt):null;
+}
+// Variantes de um nome: as de treinador + o apelido PT/EN da carta.
+function nameVariants(name){
+  const out=trainerNameVariants(name);
+  const alias=cardNameAlias(name);
+  if(alias&&!out.includes(alias))out.push(alias);
+  return out;
+}
 // Similaridade por tokens: 100 * (tokens em comum) / max(tokens de a, tokens de b).
 // Ignora o "s" solto do possessivo e as preposições da/do/de. Ex.:
 // "houndour da equipe rocket" vs "team rocket s houndour" -> tokens em
@@ -2293,7 +2320,7 @@ async function rankCandidates(ocrText){
   // física em português diz "Houndour da Equipe Rocket" e o catálogo diz
   // "Team Rocket's Houndour"; há correspondência exata se QUALQUER
   // variante casar com a linha do OCR ou com o texto completo.
-  if(normalizedCatalogSrc!==all){normalizedCatalog=all.map(c=>trainerNameVariants(c.name));normalizedCatalogSrc=all}
+  if(normalizedCatalogSrc!==all){normalizedCatalog=all.map(c=>nameVariants(c.name));normalizedCatalogSrc=all}
   const ranked=[];
   all.forEach((card,idx)=>{
     const variants=normalizedCatalog[idx]||[];
