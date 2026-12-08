@@ -981,7 +981,13 @@ function applyDetailsQuote(item){
 // v44: depois de trocar a identidade da carta (nome/número/coleção), busca a
 // carta certa no catálogo e atualiza imagem e características — a imagem
 // antiga era da impressão anterior e não muda sozinha.
+// v45: a identidade digitada pelo usuário (nome, coleção, número, total) é
+// autoridade — o catálogo só confirma a impressão para trocar a imagem e
+// os dados. A v44 sobrescrevia os campos com os dados do catálogo e
+// desfazia a edição: a coleção limpa voltava (det.set.name) e o número
+// voltava quando o reconhecimento caía em outra impressão.
 const identityRepairTried=new Set();
+const identityRepairRunning=new Map();
 function isCardImageStale(item){
   if(!item||!item.image||item.image.startsWith("data:"))return false;
   const m=String(item.image).match(/\/(\d+)\/high\.webp$/);
@@ -989,29 +995,34 @@ function isCardImageStale(item){
   return m[1]!==stripZeros(item.localId||"");
 }
 async function refreshCardIdentity(item){
-  identityRepairTried.add(itemKey(item));
-  try{
-    const row={name:cleanCsvName(item.name||""),setName:item.setName||"",localId:item.localId||"",setTotal:item.setTotal??null,quantity:Number(item.quantity)||1,condition:item.condition||"NM",lang:item.lang||"pt-br",manualPrice:null};
-    const catalog=await getCatalogCards();
-    const index=buildCsvCatalogIndex(catalog);
-    const rec=await recognizeCsvRow(row,index);
-    if(!rec)return false;
-    const display=rec.entry.names.get(row.lang)||rec.entry.names.get("en")||rec.entry.names.get("pt-br")||row.name;
-    const det=await fetchBestDetail(rec.entry.id);
-    item.id=rec.entry.id;
-    item.name=display;
-    if(det){
-      item.setName=det.set?.name||row.setName||item.setName;
-      item.localId=det.localId||row.localId||item.localId;
-      const detTotal=det.set?.printedTotal??det.set?.cardCount?.official;
-      if(Number.isFinite(Number(detTotal))&&Number(detTotal)>0)item.setTotal=Number(detTotal);
-      else if(row.setTotal!=null)item.setTotal=row.setTotal;
+  const key=itemKey(item);
+  // v45: o reparo automático da ficha e o salvar da edição disparavam a
+  // mesma busca ao mesmo tempo — uma só busca por carta por vez.
+  if(identityRepairRunning.has(key))return identityRepairRunning.get(key);
+  const p=(async()=>{
+    identityRepairTried.add(key);
+    try{
+      const row={name:cleanCsvName(item.name||""),setName:item.setName||"",localId:item.localId||"",setTotal:item.setTotal??null,quantity:Number(item.quantity)||1,condition:item.condition||"NM",lang:item.lang||"pt-br",manualPrice:null};
+      // Sem número não há como identificar a impressão — não adivinha.
+      if(!row.localId)return false;
+      const catalog=await getCatalogCards();
+      const index=buildCsvCatalogIndex(catalog);
+      const rec=await recognizeCsvRow(row,index);
+      if(!rec)return false;
+      const det=await fetchBestDetail(rec.entry.id);
+      if(!det)return false;
+      // Só vale a impressão encontrada se o número dela for o número
+      // digitado — senão a imagem seria de outra carta.
+      if(stripZeros(det.localId||"")!==stripZeros(row.localId))return false;
+      item.id=rec.entry.id;
       if(det.image)item.image=det.image+"/high.webp";
       item.details=extractCardDetails(det);
-    }
-    saveCollection();
-    return true;
-  }catch{return false}
+      saveCollection();
+      return true;
+    }catch{return false}
+  })();
+  identityRepairRunning.set(key,p);
+  try{return await p}finally{identityRepairRunning.delete(key)}
 }
 function openItemDetails(item){
   if(!item)return;
