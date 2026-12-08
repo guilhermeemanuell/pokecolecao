@@ -1,4 +1,3 @@
-nome,colecao,numero,quantidade,condicao,idioma
-Pikachu,Base Set,58,1,NM,pt-br
-Golduck,,055 / 165,1,NM,pt-br
-Charizard,Base Set,4,1,NM,pt-br
+nome,colecao,numero,quantidade,condicao,idioma,acabamento
+Pikachu,Base Set,58,1,NM,pt-br,normal
+Golduck,,055 / 165,1,NM,pt-br,foil

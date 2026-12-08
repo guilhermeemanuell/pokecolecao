@@ -618,6 +618,12 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
   mix-blend-mode: multiply;
   clip-path: var(--anel);
 }
+/* v68: seletor rápido de acabamento na ficha da carta. */
+.finish-picker{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid #eef0f3}
+.finish-picker-label{font-size:14px;color:#6b7280;font-weight:600}
+.finish-picker-btns{display:flex;gap:6px}
+.finish-picker-btn{font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px;border:1px solid #d1d5db;background:#fff;color:#374151;cursor:pointer}
+.finish-picker-btn.is-on{background:#111827;color:#fff;border-color:#111827}
 /* Selo do acabamento no canto superior direito do tile (a estrela de
    favorita fica no esquerdo e a quantidade no inferior direito). */
 .tile-finish-badge{position:absolute;top:6px;right:6px;z-index:4;font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:3px 7px;border-radius:999px;pointer-events:none;box-shadow:0 1px 3px rgba(0,0,0,.25)}

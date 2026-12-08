@@ -1401,7 +1401,7 @@ function openItemDetails(item){
   ${image?`<div class="details-hero"><span class="details-hero-img${finishClass(item)?` ${finishClass(item)}`:""}">${holoBorder(item)}<img src="${escapeAttr(image)}" alt="${escapeAttr(item.name)}">${finishBadge(item)}</span><button class="secondary-btn details-zoom-btn" id="details-zoom" type="button">Ampliar imagem</button></div>`:""}
   <div class="details-price-hero"><span class="details-price-label">Preço de referência</span><span id="details-price-value" class="details-price-value">${detailsPriceHtml(item)}</span></div>
   <div id="details-body">${detailsHtml}</div>
-  <div class="detail-block"><h4>Na sua coleção</h4><div class="detail-summary"><span><strong>Idioma</strong>${escapeHtml(langLabel)}</span><span><strong>Conservação</strong>${escapeHtml(conditionLabel(item.condition))}</span><span><strong>Quantidade</strong>${Number(item.quantity)||1}x</span><span><strong>Adicionada em</strong>${escapeHtml(added)}</span></div></div>
+  <div class="detail-block"><h4>Na sua coleção</h4><div class="detail-summary"><span><strong>Idioma</strong>${escapeHtml(langLabel)}</span><span><strong>Conservação</strong>${escapeHtml(conditionLabel(item.condition))}</span><span><strong>Quantidade</strong>${Number(item.quantity)||1}x</span><span><strong>Adicionada em</strong>${escapeHtml(added)}</span></div><div class="finish-picker"><span class="finish-picker-label">Acabamento</span><div class="finish-picker-btns">${["normal","foil","reverse"].map(f=>`<button type="button" class="finish-picker-btn${f===normalizeFinish(item.finish)?" is-on":""}" data-finish="${f}">${escapeHtml(FINISH_PT[f])}</button>`).join("")}</div></div></div>
   <section class="myp-quote-box hidden" id="details-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Toque em “Buscar cotação” para consultar.</div><button type="button" class="secondary-btn myp-search-btn" id="details-quote-live">Buscar ao vivo no MYP Cards</button><div id="myp-price-results"></div><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
   <div class="myp-quote-box hidden" id="details-edit-box"><div class="myp-quote-heading"><strong>Editar carta</strong></div><div class="dialog-fields"><label>Nome<input id="details-edit-name" value="${escapeAttr(item.name||"")}"></label><label>Coleção<input id="details-edit-set" value="${escapeAttr(item.setName||"")}"></label><label>Número<input id="details-edit-number" value="${escapeAttr(formatCardNumber(item)||item.localId||"")}"></label><label>Quantidade<input id="details-edit-qty" type="number" min="0" value="${Number(item.quantity)||1}"></label><label>Conservação<select id="details-edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}"${c===(item.condition||"NM")?" selected":""}>${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label><label>Acabamento<select id="details-edit-finish">${["normal","foil","reverse"].map(f=>`<option value="${f}"${f===normalizeFinish(item.finish)?" selected":""}>${escapeHtml(FINISH_PT[f])}</option>`).join("")}</select></label><label>Preço manual (R$, opcional — em branco mantém o atual)<input id="details-edit-manual" inputmode="decimal" placeholder="ex.: 12,50"></label></div><div class="dialog-actions"><button class="secondary-btn" id="details-edit-cancel" type="button">Cancelar</button><button class="secondary-btn" id="details-pick-image" type="button">Escolher imagem</button><button class="primary-btn" id="details-edit-save" type="button">Salvar alterações</button></div><div id="details-image-picker" class="image-picker hidden"></div></div>
   <div class="dialog-actions details-actions"><button class="secondary-btn danger-btn" id="details-remove" type="button">Remover carta</button><button class="secondary-btn" id="details-edit" type="button">Editar</button><button class="secondary-btn" id="details-quote" type="button">Buscar cotação</button><button class="primary-btn" id="close-details" type="button">Fechar</button></div>`;
@@ -1436,6 +1436,26 @@ function openItemDetails(item){
   // Quando o usuário escolhe uma impressão no resultado da cotação, aplica o preço à carta.
   $("myp-price-results")?.addEventListener("click",()=>{setTimeout(()=>applyDetailsQuote(item),80)});
   $("details-edit").onclick=()=>{const b=$("details-edit-box");if(b)b.classList.toggle("hidden")};
+  // v68: seletor rápido de acabamento na ficha — marca Normal/Foil/Reverse
+  // sem precisar abrir "Editar". Salva e sincroniza como qualquer edição.
+  document.querySelectorAll(".finish-picker-btn").forEach(b=>b.onclick=()=>{
+    item.finish=normalizeFinish(b.dataset.finish)||"normal";
+    saveCollection();
+    const hero=document.querySelector(".details-hero-img");
+    if(hero){
+      hero.classList.remove("tile-foil","tile-reverse");
+      const fc=finishClass(item);
+      if(fc)hero.classList.add(fc);
+      hero.querySelector(".borda-holo")?.remove();
+      hero.querySelector(".tile-finish-badge")?.remove();
+      if(fc){
+        hero.insertAdjacentHTML("afterbegin",holoBorder(item));
+        hero.insertAdjacentHTML("beforeend",finishBadge(item));
+      }
+    }
+    document.querySelectorAll(".finish-picker-btn").forEach(x=>x.classList.toggle("is-on",x.dataset.finish===normalizeFinish(item.finish)));
+    initHoloCards();
+  });
   $("details-edit-cancel").onclick=()=>$("details-edit-box")?.classList.add("hidden");
   // v54: abre o seletor com a pré-visualização das impressões.
   $("details-pick-image")?.addEventListener("click",()=>{showImagePicker(item)});
