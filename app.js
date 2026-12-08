@@ -32,25 +32,9 @@ document.addEventListener("error",e=>{
 },true);
 const API_PTBR = "https://api.tcgdex.net/v2/pt-br";
 const DB_KEY = "pokecolecao.collection.v1";
-let cameraStream = null;
-let capturedDataUrl = "";
-let scanTimer = null;
-let scanBusy = false;
-let ocrWorker = null;
-let lastLiveText = "";
-let lastLiveScanAt = 0;
-let liveRecognitionEnabled = false;
-let stableLiveText = "";
-let stableLiveCount = 0;
-let liveVotes = []; // v37: últimas leituras ao vivo {key, card, at} — confirmação por votação, não por 2 leituras idênticas seguidas
-let lastAmbiguousKey = ""; // v38: impressões mostradas no momento (evita re-renderizar a lista a cada ciclo)
-let liveCandidatesShown = false; // v38: a lista de impressões foi mostrada pela leitura ao vivo
-let liveReadCount = 0;
-// v33: scan contínuo com fila + borda adaptativa (OpenCV.js).
-let scanQueue = []; // {card, qty, queuedAt}
-let scanQueueBlockedKey = ""; // id|lang da última carta enfileirada (evita duplicar a mesma carta ainda em quadro)
-let cvReady = false, cvLoading = false, cvFailed = false;
-let overlayTimer = null, lastQuad = null, quadStableCount = 0, lockedQuad = null, lastQuadAt = 0;
+// v70: o leitor de cartas (câmera/OCR/fila) foi removido da aba — a aba só
+// tem o "Adicionar carta manualmente". As variáveis e funções do leitor
+// saíram junto; o que ficou é só o manual add e as cartas não reconhecidas.
 let selectedMypPrice = null;
 // v63: estas 3 tabelas PRECISAM ficar aqui no topo, antes de
 // "let collection = loadCollection()". A v62 declarou elas no fim do
@@ -739,11 +723,6 @@ function navigate(page){
   document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
   const titles={collection:"Minha coleção",scanner:"Leitor de cartas",value:"Valorização",admin:"Administração"};
   $("page-title").textContent=titles[page]||"PokéColeção";
-  if(page!=="scanner") stopCamera();
-  // v36: entrar no Leitor já abre a câmera sozinha (se a permissão já foi
-  // dada, abre direto; se o navegador bloquear sem toque, o botão "Abrir
-  // câmera" continua lá e, depois de permitir uma vez, passa a abrir sozinho).
-  else if(!cameraStream) startCamera();
   if(page==="collection") renderCollection();
   if(page==="value"){renderValue();maybeAutoQuoteUnquoted()}
   if(page==="admin") refreshAdminFields();
@@ -756,9 +735,9 @@ function renderAll(){renderStats();renderCollection();renderValue()}
 // renderStats agora só atualiza o subtítulo da Coleção; o resumo de
 // valores vive na tela de Valorização (renderValue).
 function renderStats(){
-  // v55: o subtítulo padrão conta cartas DIFERENTES, não unidades — uma
-  // carta 3x conta como 1 carta, não 3. (Os filtros continuam contando
-  // unidades, exceto "Cartas repetidas", que já conta diferentes.)
+  // v55/v70: o subtítulo conta cartas DIFERENTES, não unidades — uma
+  // carta 3x conta como 1 carta, não 3. Os filtros também contam só
+  // diferentes (ver renderCollection).
   const count=collection.length;
   $("collection-subtitle").textContent=`${count} ${count===1?"carta":"cartas"} na sua coleção`;
 }
@@ -1544,9 +1523,7 @@ function renderValue(){
   totalEl.textContent=quoted.length?money(total):"—";
   quotedEl.textContent=quoted.length.toLocaleString("pt-BR");
   unquotedEl.textContent=unquoted.length.toLocaleString("pt-BR");
-  const quotedUnits=quoted.reduce((s,c)=>s+(Number(c.quantity)||1),0);
-  const unquotedUnits=unquoted.reduce((s,c)=>s+(Number(c.quantity)||1),0);
-  const foot=$("value-quoted-foot");if(foot)foot.textContent=`${quotedUnits.toLocaleString("pt-BR")} ${quotedUnits===1?"unidade":"unidades"} com preço registrado`;
+  const foot=$("value-quoted-foot");if(foot)foot.textContent=`${quoted.length.toLocaleString("pt-BR")} ${quoted.length===1?"carta":"cartas"} com preço registrado`;
   // v31: "Carta mais valiosa" agora é o 2º cartão da linha de resumo
   // (preço unitário no valor, nome e coleção na descrição).
   const top=[...quoted].sort((a,b)=>Number(b.referencePrice)-Number(a.referencePrice))[0];
@@ -1574,7 +1551,7 @@ function renderValue(){
     const q=Number(c.quantity)||1;
     const priced=withPrice(c);
     return `<div class="value-row" data-key="${escapeAttr(itemKey(c))}" tabindex="0" role="button" aria-label="Ver detalhes de ${escapeAttr(c.name)}">${c.image?`<img class="value-row-thumb" src="${escapeAttr(c.image)}" alt="" loading="lazy">`:`<span class="value-row-thumb value-row-noimg">▧</span>`}<div class="value-row-main"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.setName||"")} · ${escapeHtml(formatCardNumber(c)||"")} · ${q}x</span></div><div class="value-row-price"><b>${priced?money(Number(c.referencePrice)):"—"}</b></div></div>`;
-  }).join("")+`<p class="hint">Cartas sem cotação: ${unquoted.length.toLocaleString("pt-BR")} diferentes (${unquotedUnits.toLocaleString("pt-BR")} unidades) não entram no total.</p>`;
+  }).join("")+`<p class="hint">Cartas sem cotação: ${unquoted.length.toLocaleString("pt-BR")} diferentes não entram no total.</p>`;
 }
 // v26: filtros de raridade. A chave é a raridade do TCGdex normalizada
 // (details.rarity, em inglês); o rótulo é o usado pelo Guilherme. "Rara
@@ -1734,9 +1711,9 @@ function renderCollection(){
     const sel=$("collection-filter");
     const label=sel&&sel.selectedIndex>=0?sel.options[sel.selectedIndex].textContent:mode;
     const matched=collection.filter(match);
-    // v51: no filtro de repetidas, o contador é de cartas DIFERENTES
-    // repetidas (ex.: uma 2x e outra 3x = 2 cartas repetidas, não 5).
-    const count=mode==="duplicates"?matched.length:matched.reduce((n,c)=>n+(Number(c.quantity)||1),0);
+    // v70: a contagem é SEMPRE de cartas diferentes — uma carta 2x, 3x ou
+    // 5x conta como 1 carta. A quantidade é só visual (selo ×N no tile).
+    const count=matched.length;
     $("collection-subtitle").textContent=`${label} — ${count} ${count===1?"carta":"cartas"}`;
   }else{
     // v55: ao voltar para "Padrão", o subtítulo volta ao padrão — antes
@@ -1800,319 +1777,6 @@ $("value-list").addEventListener("keydown",e=>{
   e.preventDefault();
   openValueRow(rowEl);
 });
-
-async function startCamera(){
-  try{
-    stopCamera();
-    if(!navigator.mediaDevices?.getUserMedia)throw new Error("Este navegador não oferece acesso à câmera.");
-    cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false});
-    const video=$("camera-video");video.srcObject=cameraStream;video.hidden=false;
-    await video.play();
-    $("camera-placeholder").classList.add("hidden");
-    $("capture-card").disabled=false;
-    $("start-camera").textContent="Parar câmera";
-    document.body.classList.add("camera-fullscreen");
-    liveRecognitionEnabled=true;lastLiveText="";stableLiveText="";stableLiveCount=0;liveVotes=[];lastAmbiguousKey="";liveCandidatesShown=false;liveReadCount=0;
-    $("recognition-status").textContent="Câmera ativa. Inicializando reconhecimento automático…";
-    // v33: a detecção da borda (OpenCV.js) carrega em segundo plano; se falhar,
-    // o leitor continua com a moldura fixa e o recorte central de antes.
-    loadOpenCv();
-    startOverlayDetection();
-    runLiveRecognition();
-  }catch(err){
-    stopCamera();showToast("Não foi possível abrir a câmera. Verifique a permissão.");
-    $("recognition-status").textContent="Câmera indisponível: "+err.message;
-  }
-}
-function stopCamera(){
-  liveRecognitionEnabled=false;
-  stopOverlayDetection();
-  document.body.classList.remove("camera-fullscreen");
-  if(scanTimer){clearTimeout(scanTimer);scanTimer=null}
-  if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null}
-  if($("camera-video")){$("camera-video").srcObject=null;$("camera-video").hidden=true;$("camera-placeholder").classList.remove("hidden");$("capture-card").disabled=true;$("start-camera").textContent="Abrir câmera"}
-  scanBusy=false;
-}
-$("start-camera").addEventListener("click",()=>cameraStream?stopCamera():startCamera());
-$("capture-card").addEventListener("click",()=>{
-  const v=$("camera-video"),c=$("capture-canvas");
-  if(!v.videoWidth){showToast("Aguarde a câmera iniciar.");return}
-  c.width=v.videoWidth;c.height=v.videoHeight;c.getContext("2d").drawImage(v,0,0);
-  capturedDataUrl=c.toDataURL("image/jpeg",.9);
-  identifyImage(capturedDataUrl);
-});
-$("photo-upload").addEventListener("change",async e=>{
-  const file=e.target.files?.[0];if(!file)return;
-  const reader=new FileReader();reader.onload=()=>{capturedDataUrl=reader.result;identifyImage(capturedDataUrl)};reader.readAsDataURL(file);e.target.value="";
-});
-// v33: borda adaptativa com OpenCV.js (WebAssembly, carregado sob demanda).
-// A cada ~220 ms procura o quadrilátero da carta no vídeo e desenha a borda
-// seguindo a posição e a inclinação dela: amarela enquanto acompanha, verde
-// quando trava (estável). Sem carta na tela, fica a moldura fixa de antes.
-// Se o OpenCV não carregar (offline, por exemplo), o leitor continua igual.
-const OPENCV_URLS=["https://docs.opencv.org/4.10.0/opencv.js","https://docs.opencv.org/4.8.0/opencv.js"];
-async function loadOpenCv(){
-  if(cvReady||cvLoading||cvFailed)return;
-  cvLoading=true;
-  try{
-    // v36: tenta baixar de novo se o primeiro endereço falhar (o arquivo tem
-    // ~8 MB e, no celular, a primeira tentativa pode falhar).
-    let loaded=false;
-    for(const url of OPENCV_URLS){
-      try{await loadScript(url);loaded=true;break}catch{/* tenta o próximo */}
-    }
-    if(!loaded)throw new Error("Falha ao baixar o OpenCV.");
-    if(!(window.cv&&window.cv.Mat)){
-      await new Promise((resolve,reject)=>{
-        const timer=setTimeout(()=>reject(new Error("Tempo esgotado ao carregar o OpenCV.")),25000);
-        window.cv.onRuntimeInitialized=()=>{clearTimeout(timer);resolve()};
-      });
-    }
-    cvReady=!!(window.cv&&window.cv.Mat);
-    if(!cvReady)cvFailed=true;
-  }catch{cvFailed=true}
-  finally{cvLoading=false}
-  if(cvFailed)showToast("A borda adaptativa não carregou — o leitor continua com a moldura fixa.");
-}
-function startOverlayDetection(){
-  stopOverlayDetection();
-  const tick=()=>{
-    if(!cameraStream){overlayTimer=null;return}
-    try{detectCardQuad()}catch{}
-    overlayTimer=setTimeout(tick,220);
-  };
-  tick();
-}
-function stopOverlayDetection(){
-  if(overlayTimer){clearTimeout(overlayTimer);overlayTimer=null}
-  lockedQuad=null;lastQuad=null;quadStableCount=0;
-  const ov=$("scan-overlay");
-  if(ov){const ctx=ov.getContext("2d");if(ctx)ctx.clearRect(0,0,ov.width,ov.height)}
-  $("camera-stage")?.classList.remove("has-quad");
-}
-function orderQuadPoints(pts){
-  // Ordena 4 pontos como topo-esquerda, topo-direita, base-direita, base-esquerda.
-  const bySum=[...pts].sort((a,b)=>(a.x+a.y)-(b.x+b.y));
-  const tl=bySum[0],br=bySum[3];
-  // Dos dois restantes, o topo-direita tem o maior (x-y) e a base-esquerda o menor.
-  const rest=[bySum[1],bySum[2]].sort((a,b)=>(b.x-b.y)-(a.x-a.y));
-  return [tl,rest[0],br,rest[1]];
-}
-const detectCanvas=document.createElement("canvas");
-function detectCardQuad(){
-  const video=$("camera-video");
-  if(!video||!video.videoWidth||!cvReady)return;
-  const stage=$("camera-stage"),ov=$("scan-overlay");
-  if(!stage||!ov)return;
-  const small=detectCanvas;
-  const SW=480,SH=Math.round(SW*video.videoHeight/video.videoWidth);
-  small.width=SW;small.height=SH;
-  small.getContext("2d",{willReadFrequently:true}).drawImage(video,0,0,SW,SH);
-  let src=null,gray=null,blur=null,edges=null,contours=null,hierarchy=null;
-  let quad=null;
-  try{
-    src=cv.imread(small);
-    gray=new cv.Mat();blur=new cv.Mat();edges=new cv.Mat();
-    cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);
-    cv.GaussianBlur(gray,blur,new cv.Size(5,5),0);
-    cv.Canny(blur,edges,50,150);
-    contours=new cv.MatVector();hierarchy=new cv.Mat();
-    // v36: RETR_LIST também acha os contornos internos (a borda interna da
-    // carta costuma ser mais limpa que a externa numa mesa cheia de coisas) e
-    // os limites ficaram mais frouxos (área mínima 6%, proporção 0,40–1,25,
-    // lado mínimo 60 px) para a carta ser encontrada mesmo mais longe.
-    cv.findContours(edges,contours,hierarchy,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE);
-    const frameArea=SW*SH;
-    let bestArea=0;
-    for(let i=0;i<contours.size();i++){
-      const c=contours.get(i);
-      const area=cv.contourArea(c);
-      if(area<frameArea*0.06||area>frameArea*0.95||area<=bestArea)continue;
-      const peri=cv.arcLength(c,true);
-      const ap=new cv.Mat();
-      cv.approxPolyDP(c,ap,0.02*peri,true);
-      if(ap.rows===4&&cv.isContourConvex(ap)){
-        const pts=[];
-        for(let p=0;p<4;p++)pts.push({x:ap.data32S[p*2],y:ap.data32S[p*2+1]});
-        const ordered=orderQuadPoints(pts);
-        const topW=Math.hypot(ordered[1].x-ordered[0].x,ordered[1].y-ordered[0].y);
-        const botW=Math.hypot(ordered[2].x-ordered[3].x,ordered[2].y-ordered[3].y);
-        const leftH=Math.hypot(ordered[3].x-ordered[0].x,ordered[3].y-ordered[0].y);
-        const rightH=Math.hypot(ordered[2].x-ordered[1].x,ordered[2].y-ordered[1].y);
-        const ratio=((topW+botW)/2)/Math.max(1,(leftH+rightH)/2);
-        if(ratio>=0.40&&ratio<=1.25&&(topW+botW)/2>60){bestArea=area;quad=ordered}
-      }
-      ap.delete();
-    }
-    if(quad){
-      lastQuadAt=Date.now();
-      if(lastQuad){
-        const move=Math.max(...quad.map((p,i)=>Math.hypot(p.x-lastQuad[i].x,p.y-lastQuad[i].y)));
-        quadStableCount=move<12?quadStableCount+1:0;
-      }else quadStableCount=0;
-      lastQuad=quad;
-      if(quadStableCount>=3){
-        const sx=video.videoWidth/SW,sy=video.videoHeight/SH;
-        lockedQuad=quad.map(p=>({x:p.x*sx,y:p.y*sy}));
-      }else lockedQuad=null;
-    }else{
-      lastQuad=null;quadStableCount=0;lockedQuad=null;
-    }
-  }finally{
-    if(contours)contours.delete();
-    if(hierarchy)hierarchy.delete();
-    if(edges)edges.delete();
-    if(blur)blur.delete();
-    if(gray)gray.delete();
-    if(src)src.delete();
-  }
-  // Desenha a borda no canvas sobre o vídeo (o vídeo usa object-fit:contain,
-  // então o mapeamento leva em conta o letterboxing).
-  const sw=stage.clientWidth,sh=stage.clientHeight;
-  if(ov.width!==sw||ov.height!==sh){ov.width=sw;ov.height=sh}
-  const ctx=ov.getContext("2d");
-  ctx.clearRect(0,0,sw,sh);
-  if(!quad){stage.classList.remove("has-quad");return}
-  stage.classList.add("has-quad");
-  const scale=Math.min(sw/video.videoWidth,sh/video.videoHeight);
-  const ox=(sw-video.videoWidth*scale)/2,oy=(sh-video.videoHeight*scale)/2;
-  const map=p=>({x:ox+p.x*(video.videoWidth/SW)*scale,y:oy+p.y*(video.videoHeight/SH)*scale});
-  const pts=quad.map(map);
-  const locked=quadStableCount>=3;
-  ctx.strokeStyle=locked?"#22c55e":"#f59e0b";
-  ctx.lineWidth=3;ctx.lineJoin="round";
-  ctx.beginPath();
-  pts.forEach((p,i)=>{if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y)});
-  ctx.closePath();ctx.stroke();
-  ctx.fillStyle=locked?"#22c55e":"#f59e0b";
-  pts.forEach(p=>{ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill()});
-}
-// v33: "desempena" a carta travada (perspectiva corrigida para 600×825) para
-// o OCR ler a carta inclinada como se estivesse reta. Só vale quando a borda
-// está verde (travada); sem trava, devolve null e o OCR usa o recorte fixo.
-function warpedCardCanvas(){
-  if(!lockedQuad||!cvReady)return null;
-  const video=$("camera-video");
-  if(!video||!video.videoWidth)return null;
-  const srcCanvas=document.createElement("canvas");
-  srcCanvas.width=video.videoWidth;srcCanvas.height=video.videoHeight;
-  srcCanvas.getContext("2d",{willReadFrequently:true}).drawImage(video,0,0);
-  let src=null,dst=null,M=null,srcPts=null,dstPts=null;
-  try{
-    src=cv.imread(srcCanvas);
-    const W=600,H=825;
-    srcPts=cv.matFromArray(4,1,cv.CV_32FC2,[lockedQuad[0].x,lockedQuad[0].y,lockedQuad[1].x,lockedQuad[1].y,lockedQuad[2].x,lockedQuad[2].y,lockedQuad[3].x,lockedQuad[3].y]);
-    dstPts=cv.matFromArray(4,1,cv.CV_32FC2,[0,0,W,0,W,H,0,H]);
-    M=cv.getPerspectiveTransform(srcPts,dstPts);
-    dst=new cv.Mat();
-    cv.warpPerspective(src,dst,M,new cv.Size(W,H));
-    const out=document.createElement("canvas");out.width=W;out.height=H;
-    cv.imshow(out,dst);
-    return out;
-  }catch{return null}
-  finally{
-    if(srcPts)srcPts.delete();
-    if(dstPts)dstPts.delete();
-    if(M)M.delete();
-    if(dst)dst.delete();
-    if(src)src.delete();
-  }
-}
-async function getOcrWorker(){
-  if(ocrWorker)return ocrWorker;
-  if(!window.Tesseract)await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
-  $("recognition-status").textContent="Preparando o reconhecimento local (primeiro uso)…";
-  ocrWorker=await Tesseract.createWorker("por+eng",1,{logger:m=>{
-    if(m.status==="recognizing text")$("recognition-status").textContent=`Lendo carta: ${Math.round((m.progress||0)*100)}%`;
-  }});
-  return ocrWorker;
-}
-function makeLiveFrame(){
-  const video=$("camera-video"),canvas=$("capture-canvas");
-  if(!video.videoWidth||!video.videoHeight)return null;
-  // Recorte central aproximado da moldura visual para reduzir o fundo ao redor da carta.
-  const cardRatio=0.714; // largura/altura aproximada de uma carta Pokémon padrão
-  let sw=Math.min(video.videoWidth*.68,video.videoHeight*.86*cardRatio);
-  let sh=sw/cardRatio;
-  if(sh>video.videoHeight*.86){sh=video.videoHeight*.86;sw=sh*cardRatio}
-  sw=Math.round(sw);sh=Math.round(sh);
-  const sx=Math.max(0,Math.round((video.videoWidth-sw)/2)),sy=Math.max(0,Math.round((video.videoHeight-sh)/2));
-  canvas.width=720;canvas.height=Math.round(720/cardRatio);
-  const ctx=canvas.getContext("2d",{willReadFrequently:true});
-  ctx.drawImage(video,sx,sy,sw,sh,0,0,canvas.width,canvas.height);
-  return canvas;
-}
-// OCR direcionado (v8): o OCR da carta inteira é barulhento (arte, texto dos
-// ataques, foil/reflexo). Primeiro lê só a faixa do nome (topo, ~0–18%) e a
-// faixa do número (base, ~últimos 12%), com tons de cinza + contraste.
-// Só usa a carta inteira como fallback, quando nome+número não casam.
-function drawSourceToCanvas(source){
-  const w=source.videoWidth||source.naturalWidth||source.width||0;
-  const h=source.videoHeight||source.naturalHeight||source.height||0;
-  if(!w||!h)return null;
-  const scale=Math.min(1,1100/Math.max(w,h));
-  const canvas=document.createElement("canvas");
-  canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
-  canvas.getContext("2d",{willReadFrequently:true}).drawImage(source,0,0,canvas.width,canvas.height);
-  return canvas;
-}
-function cropAndPreprocess(base,x0,y0,x1,y1){
-  const sx=Math.round(base.width*x0),sy=Math.round(base.height*y0);
-  const sw=Math.max(1,Math.round(base.width*(x1-x0))),sh=Math.max(1,Math.round(base.height*(y1-y0)));
-  const outW=900,outH=Math.max(1,Math.round(outW*sh/sw));
-  const canvas=document.createElement("canvas");canvas.width=outW;canvas.height=outH;
-  const ctx=canvas.getContext("2d",{willReadFrequently:true});
-  ctx.drawImage(base,sx,sy,sw,sh,0,0,outW,outH);
-  try{
-    const img=ctx.getImageData(0,0,outW,outH),data=img.data;
-    for(let i=0;i<data.length;i+=4){
-      const gray=0.299*data[i]+0.587*data[i+1]+0.114*data[i+2];
-      const v=Math.max(0,Math.min(255,Math.round((gray-128)*1.35+128)));
-      data[i]=v;data[i+1]=v;data[i+2]=v;
-    }
-    ctx.putImageData(img,0,0);
-  }catch{}
-  return canvas;
-}
-function imageFromDataUrl(dataUrl){
-  return new Promise((resolve,reject)=>{
-    const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(new Error("Não foi possível carregar a imagem."));img.src=dataUrl;
-  });
-}
-// v37: empilha a faixa do nome (topo) e a faixa do número (base) numa só
-// imagem, para o Tesseract ler as duas numa única passada.
-function combineStrips(baseCanvas){
-  const nameCanvas=cropAndPreprocess(baseCanvas,0,0,1,0.18);
-  const numberCanvas=cropAndPreprocess(baseCanvas,0,0.88,1,1);
-  const out=document.createElement("canvas");
-  out.width=Math.max(nameCanvas.width,numberCanvas.width);
-  out.height=nameCanvas.height+numberCanvas.height;
-  const ctx=out.getContext("2d");
-  ctx.fillStyle="#ffffff";ctx.fillRect(0,0,out.width,out.height);
-  ctx.drawImage(nameCanvas,0,0);
-  ctx.drawImage(numberCanvas,0,nameCanvas.height);
-  return out;
-}
-// v38: leitura dedicada só do número da carta (ex.: 057/182). O número é
-// impresso numa fonte limpa e pequena; com os caracteres limitados a
-// dígitos + "/" e o modo de 1 linha, o Tesseract acerta muito mais do que
-// na passada geral. Só é usada quando o nome bateu mas o número não.
-async function readCardNumber(worker,baseCanvas){
-  try{
-    const numCanvas=cropAndPreprocess(baseCanvas,0,0.88,1,1);
-    await worker.setParameters({tessedit_char_whitelist:"0123456789/",tessedit_pageseg_mode:"7"});
-    const {data}=await worker.recognize(numCanvas);
-    return (data.text||"").trim();
-  }catch{return ""}
-  finally{
-    try{await worker.setParameters({tessedit_char_whitelist:"",tessedit_pageseg_mode:"3"})}catch{}
-  }
-}
-const EMPTY_CANDIDATES_HTML=`<div class="recognition-empty"><span>✧</span><strong>Nenhuma carta identificada</strong><p>Quando a câmera reconhecer uma carta, as melhores correspondências aparecerão aqui.</p></div>`;
-function clearLiveCandidates(){
-  const list=$("candidate-list");
-  if(list)list.innerHTML=EMPTY_CANDIDATES_HTML;
-}
 
 // --- Cartas não reconhecidas (v39) ---
 // Quando o leitor não identifica uma carta, ela é guardada aqui (só neste
@@ -2249,246 +1913,6 @@ function openManualAdd(entryId){
   };
   openAddDialog(card,{unrecognizedId:entryId,quantity:csv.quantity||1,condition:csv.condition||"NM"});
 }
-async function ocrTargeted(worker,baseCanvas,opts={}){
-  if(opts.live){
-    // v37: leitura ao vivo = 1 só passada do Tesseract. Antes eram 2
-    // (nome e número separados) e, sem nome exato, uma 3ª na carta inteira —
-    // cada passada leva 1,5–3 s no celular, então uma leitura chegava a 9 s
-    // e a confirmação (2 leituras idênticas) passava de 15 s.
-    const combined=combineStrips(baseCanvas);
-    const text=(await worker.recognize(combined)).data.text||"";
-    return {text:text.trim(),mode:"ao vivo (nome+número)"};
-  }
-  // Leitura manual ("Identificar agora"): aqui vale a pena gastar mais tempo
-  // com 3 passadas para acertar a carta que o usuário segurou na tela.
-  const nameCanvas=cropAndPreprocess(baseCanvas,0,0,1,0.18);
-  const numberCanvas=cropAndPreprocess(baseCanvas,0,0.88,1,1);
-  const nameText=(await worker.recognize(nameCanvas)).data.text||"";
-  const numberText=(await worker.recognize(numberCanvas)).data.text||"";
-  let text=[nameText.trim(),numberText.trim()].filter(Boolean).join("\n");
-  let {selected}=await rankCandidates(text);
-  if(selected.some(c=>c.exactName))return {text,mode:"nome+número"};
-  const fullCanvas=cropAndPreprocess(baseCanvas,0,0,1,1);
-  const fullText=(await worker.recognize(fullCanvas)).data.text||"";
-  text=[text,fullText.trim()].filter(Boolean).join("\n");
-  return {text,mode:"nome+número + carta inteira"};
-}
-async function runLiveRecognition(){
-  if(!liveRecognitionEnabled||scanBusy)return;
-  scanBusy=true;
-  try{
-    // v36: o OCR roda sempre, com ou sem borda travada. Antes ele ficava
-    // parado enquanto a borda não achava a carta — numa mesa cheia de coisas
-    // ou com a carta cortada na tela, a borda não achava nada e a leitura
-    // quase não acontecia. A borda continua como bônus: carta travada
-    // (borda verde) vai "desempenada" para o OCR; sem trava, usa o recorte
-    // central fixo de antes.
-    let frame=warpedCardCanvas();
-    if(!frame)frame=makeLiveFrame();
-    if(frame){
-      const worker=await getOcrWorker();
-      if(!liveRecognitionEnabled)return;
-      const base=drawSourceToCanvas(frame);
-      if(!base)return;
-      const {text}=await ocrTargeted(worker,base,{live:true});
-      if(!liveRecognitionEnabled)return;
-      if(text.length>=5){
-        liveReadCount++;
-        // v37: a confirmação mudou — antes só valia nome EXATO e eram
-        // necessárias 2 leituras idênticas seguidas. Como o OCR erra 1 letra
-        // com frequência (fonte estilizada, brilho da carta), quase toda
-        // leitura era descartada e a carta "identificava mas não entrava".
-        // Agora vale: nome exato OU aproximado (1 letra de diferença, score
-        // >= 78) OU nome aproximado com o número igual (ex.: 057/182).
-        const {selected,numberHints}=await rankCandidates(text);
-        let best=(selected[0]&&selected[0].score>=78)?selected[0]:null;
-        // v38: o nome sozinho não basta — a mesma carta existe em várias
-        // coleções com o mesmo nome e números diferentes. Se o número não
-        // foi lido e há mais de uma impressão com esse nome, tenta ler só
-        // o número (dígitos + "/", 1 linha) antes de decidir.
-        let ambiguous=false;
-        if(best&&!best.numberMatch){
-          const sameName=selected.filter(c=>normalize(c.name)===normalize(best.name));
-          if(sameName.length>1){
-            ambiguous=true;
-            const numText=await readCardNumber(worker,base);
-            if(numText){
-              const rerank=await rankCandidates(text+"\n"+numText);
-              const nb=(rerank.selected[0]&&rerank.selected[0].score>=78)?rerank.selected[0]:null;
-              if(nb&&nb.numberMatch){best=nb;ambiguous=false}
-            }
-          }
-        }
-        const bestKey=best?`${best.id}|${best.lang||"pt-br"}`:"";
-        // Só libera o bloqueio da carta em quadro quando a leitura atual é
-        // outra carta com confiança — uma leitura vazia não desbloqueia, para
-        // a mesma carta não entrar 2 vezes seguidas.
-        if(best&&!ambiguous&&bestKey!==scanQueueBlockedKey)scanQueueBlockedKey="";
-        if(best&&ambiguous){
-          // Não enfileira um palpite: mostra as impressões para o usuário
-          // escolher (só re-renderiza quando a lista muda).
-          const ambKey=selected.filter(c=>normalize(c.name)===normalize(best.name)).map(c=>c.id).join(",");
-          if(ambKey!==lastAmbiguousKey){lastAmbiguousKey=ambKey;liveCandidatesShown=true;await renderCandidates(text)}
-        }else{
-          if(liveCandidatesShown){liveCandidatesShown=false;lastAmbiguousKey="";clearLiveCandidates()}
-          if(best){
-            liveVotes.push({key:bestKey,card:best,at:Date.now()});
-            liveVotes=liveVotes.filter(v=>Date.now()-v.at<=15000);
-            if(liveVotes.length>3)liveVotes=liveVotes.slice(-3);
-            const same=liveVotes.filter(v=>v.key===bestKey).length;
-            // Número igual ao da carta (ex.: 057/182) + nome aceito é
-            // confirmação imediata: o número é impresso numa fonte limpa e
-            // quase não é confundido. Sem número, vale a votação: a mesma
-            // carta em 2 das últimas 3 leituras (uma leitura ruim no meio não
-            // zera mais tudo).
-            if(best.numberMatch||same>=2){
-              // v33: scan contínuo — a carta entra na fila e a leitura continua,
-              // sem pausar. A lista de candidatos agora só aparece na leitura
-              // manual ("Identificar agora" / foto enviada).
-              await enqueueScannedCard(best);
-              liveVotes=[];
-            }else{
-              $("recognition-status").textContent=`Possível carta: ${best.name}${best.exactName?"":" (leitura aproximada)"} — confirmando a leitura…`;
-            }
-          }else{
-            $("recognition-status").textContent="Texto detectado, mas o nome da carta não foi reconhecido. Aproxime o topo da carta e evite reflexos.";
-            // v58: texto com número de carta (057/182) mas sem nome reconhecido
-            // = carta de verdade que o sistema não identificou — vai para a
-            // seção Cartas não encontradas, no fim da Coleção (Padrão).
-            if(numberHints.length>0){maybeAddUnrecognized(text,base,numberHints[0],"live");$("recognition-status").textContent+=" Carta guardada em Coleção → Cartas não encontradas.";}
-          }
-        }
-      }else{
-        stableLiveText="";stableLiveCount=0;
-        // v36: se a borda não está achando a carta, avisa que ela precisa
-        // estar inteira dentro da tela — carta cortada não tem contorno fechado.
-        $("recognition-status").textContent=(cvReady&&Date.now()-lastQuadAt>1500)
-          ?"Câmera ativa. Deixe a carta inteira dentro da tela para a borda acompanhar; procurando texto…"
-          :"Câmera ativa. Aproxime a carta e evite reflexos; procurando texto…";
-      }
-    }
-  }catch(err){
-    $("recognition-status").textContent="Reconhecimento contínuo em pausa: "+(err.message||"falha ao processar imagem");
-  }finally{
-    scanBusy=false;
-    // v37: 700 ms entre leituras (antes 2 s) — a leitura em si já leva
-    // 1,5–3 s no celular, então o intervalo extra só atrasava a confirmação.
-    if(liveRecognitionEnabled)scanTimer=setTimeout(runLiveRecognition,700);
-  }
-}
-// v33: fila de escaneadas. A carta reconhecida entra na fila (a mesma carta
-// ainda em quadro não entra duas vezes: o bloqueio só libera quando outra
-// carta — ou nada — aparece na câmera; se a mesma carta for escaneada de
-// novo depois disso, a quantidade na fila aumenta em vez de duplicar a linha).
-async function resolveScannedCard(brief){
-  const en=await fetchBestDetail(brief.id);
-  if(en)return {...en,lang:brief.lang,displayName:brief.lang==="pt-br"?brief.name:en.name};
-  const other=await fetchCardDetail(brief.lang==="pt-br"?API_PTBR:API_EN,brief.id);
-  return other?{...other,lang:brief.lang}:brief;
-}
-async function enqueueScannedCard(brief){
-  const card=await resolveScannedCard(brief);
-  const key=`${card.id}|${card.lang||"pt-br"}`;
-  if(key===scanQueueBlockedKey)return;
-  const existing=scanQueue.find(q=>`${q.card.id}|${q.card.lang||"pt-br"}`===key);
-  if(existing)existing.qty++;
-  else scanQueue.push({card,qty:1,queuedAt:Date.now()});
-  scanQueueBlockedKey=key;
-  renderScanQueue();
-  $("recognition-status").textContent=`${card.name} entrou na fila (${scanQueue.length} ${scanQueue.length===1?"carta":"cartas"}). Posicione a próxima carta.`;
-}
-function renderScanQueue(){
-  const list=$("scan-queue");if(!list)return;
-  // v36: com a fila cheia, o painel de reconhecimento esconde o aviso vazio
-  // ("Nenhuma carta identificada") para não cobrir a fila no celular.
-  $("recognition-panel")?.classList.toggle("queue-has-items",scanQueue.length>0);
-  $("scan-queue-count").textContent=`${scanQueue.length} ${scanQueue.length===1?"carta":"cartas"}`;
-  $("add-all-queued").disabled=!scanQueue.length;
-  if(!scanQueue.length){list.innerHTML=`<div class="scan-queue-empty">Nenhuma carta escaneada ainda. Aponte a câmera para uma carta.</div>`;return}
-  list.innerHTML=scanQueue.map((q,i)=>{
-    const c=q.card;
-    const img=c.image?toPtImageUrl(c.image+"/high.webp"):"";
-    return `<div class="scan-queue-item" data-queue="${i}" tabindex="0" role="button" aria-label="Revisar ${escapeAttr(c.name)}">${img?`<img src="${escapeAttr(img)}" alt="" loading="lazy">`:`<span class="scan-queue-noimg">▧</span>`}<div class="scan-queue-info"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.set?.name||"Coleção não informada")} · ${escapeHtml(c.localId||"")}${q.qty>1?` · ${q.qty}x`:""}</span></div><button class="scan-queue-remove" type="button" data-remove-queue="${i}" aria-label="Remover ${escapeAttr(c.name)} da fila">×</button></div>`;
-  }).join("");
-}
-// v33: adiciona a fila inteira de uma vez (quantidade 1, conservação NM).
-// O preço vem do levantamento do GitHub Actions (prices.json) quando existir;
-// sem ele, a carta entra sem cotação e pode ser cotada depois, na ficha.
-async function addAllQueued(){
-  if(!scanQueue.length)return;
-  const cache=await loadGhPrices().catch(()=>null);
-  let added=0;
-  for(const q of scanQueue){
-    const card=q.card;
-    const cardDetails=extractCardDetails(card);
-    const lang=card.lang||"pt-br";
-    const existing=collection.find(c=>c.id===card.id&&(c.lang||"pt-br")===lang&&c.condition==="NM");
-    let quoteData={referencePrice:null};
-    if(cache){
-      const f=findGhPrice(cache,card);
-      if(f&&f.entry&&(f.entry.min_price!=null||f.entry.avg_price!=null)){
-        const e=f.entry;
-        quoteData={referencePrice:e.min_price??e.avg_price??null,referenceAvgPrice:e.avg_price??null,mypInternalCode:e.myp_internal_code??null,mypCardCode:e.myp_card_code??null,mypEditionCode:e.myp_edition_code??null,priceUpdatedAt:f.updatedAtMs||Date.now(),priceSource:"MYP Cards (GitHub Actions)"};
-      }
-    }
-    const parsedAdd=parseCardNumber(formatCardNumber(card)||card.localId||"");
-    const addTotal=parsedAdd.total??setTotalOf(card);
-    if(existing){existing.quantity+=q.qty;if(!existing.details&&cardDetails)existing.details=cardDetails;if(!existing.setTotal&&addTotal)existing.setTotal=addTotal;Object.assign(existing,quoteData)}
-    else collection.push({id:card.id,lang,name:card.name,setName:card.set?.name||"",localId:parsedAdd.localId,setTotal:addTotal??null,image:card.image?toPtImageUrl(card.image+"/high.webp"):"",quantity:q.qty,condition:"NM",addedAt:Date.now(),details:cardDetails,...quoteData});
-    added++;
-  }
-  scanQueue=[];renderScanQueue();
-  saveCollection();
-  showToast(`${added} ${added===1?"carta adicionada":"cartas adicionadas"} à coleção.`);
-}
-$("scan-queue").addEventListener("click",e=>{
-  const rm=e.target.closest("[data-remove-queue]");
-  if(rm){scanQueue.splice(Number(rm.dataset.removeQueue),1);renderScanQueue();return}
-  const item=e.target.closest(".scan-queue-item");
-  if(item){
-    const q=scanQueue[Number(item.dataset.queue)];
-    if(q)openAddDialog(q.card,{keepCamera:!!cameraStream,queueIndex:Number(item.dataset.queue)});
-  }
-});
-$("scan-queue").addEventListener("keydown",e=>{
-  if(e.key!=="Enter"&&e.key!==" ")return;
-  const item=e.target.closest(".scan-queue-item");if(!item||e.target.closest("button"))return;
-  e.preventDefault();
-  const q=scanQueue[Number(item.dataset.queue)];
-  if(q)openAddDialog(q.card,{keepCamera:!!cameraStream,queueIndex:Number(item.dataset.queue)});
-});
-$("add-all-queued").addEventListener("click",addAllQueued);
-async function identifyImage(dataUrl){
-  $("recognition-status").textContent="Analisando imagem…";
-  $("candidate-list").innerHTML=`<div class="recognition-empty"><span>◌</span><strong>Processando imagem</strong><p>O reconhecimento local pode levar alguns segundos.</p></div>`;
-  try{
-    const worker=await getOcrWorker();
-    const img=await imageFromDataUrl(dataUrl);
-    const base=drawSourceToCanvas(img);
-    if(!base)throw new Error("Não foi possível processar a imagem.");
-    const {text,mode}=await ocrTargeted(worker,base);
-    $("ocr-preview").textContent=text||"Nenhum texto reconhecido.";
-    $("ocr-preview").classList.remove("hidden");
-    $("recognition-status").textContent=`Texto extraído (${mode}). Procurando correspondências no catálogo…`;
-    lastLiveText=normalize(text).replace(/\s/g,"").slice(0,180);
-    const found=await searchCandidates(text);
-    // v39: leitura manual sem nenhuma correspondência também vai para a
-    // lista de não reconhecidas (aqui o usuário apontou para uma carta).
-    if(found&&found.count===0)maybeAddUnrecognized(text,base,"","manual");
-  }catch(err){
-    $("recognition-status").textContent="Não foi possível concluir o reconhecimento. Tente melhorar a iluminação e enquadrar a carta inteira.";
-    $("candidate-list").innerHTML=`<div class="recognition-empty"><strong>Falha no reconhecimento</strong><p>${escapeHtml(err.message||"Erro desconhecido")}</p></div>`;
-  }
-}
-function areOcrReadsConsistent(previous,current){
-  if(!previous||!current)return false;
-  const words=s=>new Set(normalize(s).split(" ").filter(w=>w.length>=3));
-  const a=words(previous),b=words(current);
-  if(!a.size||!b.size)return false;
-  let common=0;for(const word of a)if(b.has(word))common++;
-  return common/Math.max(1,Math.min(a.size,b.size))>=0.62;
-}
-function loadScript(src){return new Promise((resolve,reject)=>{const s=document.createElement("script");s.src=src;s.onload=resolve;s.onerror=()=>reject(new Error("Falha ao carregar o mecanismo OCR"));document.head.appendChild(s)})}
 function normalize(s){return (s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9\s-]/g," ").replace(/\s+/g," ").trim()}
 function levenshtein(a,b){
   if(a===b)return 0;if(!a)return b.length;if(!b)return a.length;
@@ -2660,97 +2084,10 @@ async function getCatalogCards(){
   return unique;
 }
 let normalizedCatalog=null,normalizedCatalogSrc=null;
-async function rankCandidates(ocrText){
-  const lines=ocrText.split(/\r?\n/).map(x=>normalize(x)).filter(x=>x.length>=3);
-  const fullText=` ${normalize(ocrText)} `;
-  let numberHints=[...ocrText.matchAll(/\b([0-9]{1,3})\s*\/\s*([0-9]{1,3})\b/g)].map(m=>m[1].replace(/^0+(?=\d)/,""));
-  if(!numberHints.length){
-    // v38: o Tesseract costuma ler a "/" do número como I, l ou | — aceita
-    // esses casos quando não achou nenhuma barra.
-    numberHints=[...ocrText.matchAll(/\b([0-9]{1,3})\s*[Iil|]\s*([0-9]{1,3})\b/g)].map(m=>m[1].replace(/^0+(?=\d)/,""));
-  }
-  const all=await getCatalogCards();
-  // v20: para cada carta, guarda as variantes do nome (PT e EN) — a carta
-  // física em português diz "Houndour da Equipe Rocket" e o catálogo diz
-  // "Team Rocket's Houndour"; há correspondência exata se QUALQUER
-  // variante casar com a linha do OCR ou com o texto completo.
-  if(normalizedCatalogSrc!==all){normalizedCatalog=all.map(c=>nameVariants(c.name));normalizedCatalogSrc=all}
-  const ranked=[];
-  all.forEach((card,idx)=>{
-    const variants=normalizedCatalog[idx]||[];
-    const name=variants[0]||"";
-    if(!name||name.length<3)return;   // nomes de 1–2 letras (ex.: "N") casavam com ruído do OCR
-    const exactLine=lines.some(line=>variants.includes(line));
-    const exactInText=variants.some(v=>v.length>=4&&fullText.includes(` ${v} `));
-    let fuzzy=0;
-    if(!exactInText&&!exactLine){
-      for(const v of variants){
-        if(v.length<6)continue;
-        for(const line of lines){
-          if(Math.abs(line.length-v.length)<=2){
-            const distance=levenshtein(line,v);
-            if(distance<=1)fuzzy=Math.max(fuzzy,78);
-            else if(distance===2&&v.length>=9)fuzzy=Math.max(fuzzy,58);
-          }
-        }
-      }
-    }
-    let score=exactLine?145:exactInText?130:fuzzy;
-    if(score<58)return;   // sem correspondência de NOME não há candidato (antes bastava o número coincidir)
-    // nomes mais longos são mais específicos
-    score+=Math.min(name.length,20)/10;
-    const local=String(card.localId||"").replace(/^0+(?=\d)/,"");
-    const numberMatch=!!(local&&numberHints.includes(local));
-    if(numberMatch)score+=110;
-    ranked.push({...card,score,numberMatch,exactName:exactInText||exactLine});
-  });
-  ranked.sort((a,b)=>b.score-a.score||String(a.localId).localeCompare(String(b.localId),undefined,{numeric:true}));
-  // Remove duplicatas entre catálogos (mesmo nome+número em en e pt-br): mantém a primeira.
-  const seen=new Set(),selected=[];
-  for(const c of ranked){const k=normalize(c.name)+"|"+c.localId+"|"+(c.image||c.id);if(seen.has(k))continue;seen.add(k);selected.push(c);if(selected.length>=8)break}
-  return {selected,numberHints};
-}
 async function fetchCardDetail(base,id){
   try{const r=await fetch(`${base}/cards/${encodeURIComponent(id)}`);return r.ok?await r.json():null}catch{return null}
 }
-async function searchCandidates(ocrText,options={}){
-  return renderCandidates(ocrText,options);
-}
-async function renderCandidates(ocrText,options={}){
-  const {selected,numberHints}=await rankCandidates(ocrText);
-  if(!selected.length){
-    $("recognition-status").textContent="Não encontramos uma correspondência segura.";
-    $("candidate-list").innerHTML=`<div class="recognition-empty"><strong>Nenhuma correspondência provável</strong><p>Tente aproximar a câmera do nome e do número da carta, melhorar a iluminação ou enviar uma foto mais nítida. A identificação automática ainda é experimental.</p></div>`;
-    return {hasExact:false,count:0};
-  }
-  const hasExact=selected.some(c=>c.exactName);
-  const hasNumberMatch=selected.some(c=>c.numberMatch);
-  $("recognition-status").textContent=hasExact
-    ? (numberHints.length&&!hasNumberMatch?"Nome reconhecido, mas o número não coincidiu. Confira as diferentes impressões abaixo.":hasNumberMatch?"Nome e número compatíveis encontrados. Confira a imagem antes de adicionar.":"Nome reconhecido. Existem diferentes impressões; confira coleção e número.")
-    :"Possíveis nomes semelhantes encontrados. Confirme cuidadosamente a carta.";
-  // Detalhe completo: o catálogo pt-BR é quase só Pokémon TCG Pocket, então
-  // os dados (HP, ataques, habilidades etc.) vêm do detalhe EN; o nome
-  // pt-BR é mantido quando o candidato veio do catálogo pt-BR.
-  const details=await Promise.all(selected.map(async brief=>{
-    const en=await fetchBestDetail(brief.id);
-    if(en)return {...en,lang:brief.lang,displayName:brief.lang==="pt-br"?brief.name:en.name,numberMatch:brief.numberMatch};
-    const other=await fetchCardDetail(brief.lang==="pt-br"?API_PTBR:API_EN,brief.id);
-    return other?{...other,lang:brief.lang,numberMatch:brief.numberMatch}:brief;
-  }));
-  details.forEach(c=>{if(c.displayName)c.name=c.displayName});
-  // Se o usuário parou a câmera/abriu outra leitura enquanto os detalhes carregavam, não sobrescreve.
-  $("candidate-list").innerHTML=details.map((c,i)=>{
-    const img=c.image?toPtImageUrl(c.image+"/high.webp"):"";
-    return `<div class="candidate">${img?`<img class="zoomable" data-zoom="${escapeAttr(img)}" src="${escapeAttr(img)}" onerror="this.onerror=null;this.src='${escapeAttr(c.image+".png")}'" alt="">`:`<div class="candidate-noimg">▧</div>`}<div class="candidate-info"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.set?.name||"Coleção não informada")} · ${escapeHtml(c.localId||"")}</span><span>${escapeHtml(c.rarity?trRarity(c.rarity):"Raridade não informada")}${c.numberMatch?" · Número compatível":""}</span></div><button class="secondary-btn" data-candidate="${i}">Selecionar</button></div>`}).join("");
-  $("candidate-list").querySelectorAll("[data-candidate]").forEach(btn=>btn.addEventListener("click",()=>openAddDialog(details[Number(btn.dataset.candidate)])));
-  $("candidate-list").querySelectorAll(".candidate img.zoomable").forEach(im=>im.addEventListener("click",()=>openZoom(im.dataset.zoom||im.src,im.alt||"")));
-  return {hasExact,count:selected.length};
-}
 function openAddDialog(card,opts={}){
-  // v33: quando a ficha abre a partir da fila de escaneadas, a câmera fica
-  // ligada e só o OCR pausa; ao fechar o diálogo, a leitura retoma sozinha.
-  if(opts.keepCamera&&cameraStream){liveRecognitionEnabled=false}
-  else stopCamera();
   selectedMypPrice=null;
   // v40: carta manual pode trazer a foto da lista de não reconhecidas
   // (data URL — não recebe "/high.webp") ou não ter imagem nenhuma.
@@ -2769,11 +2106,6 @@ function openAddDialog(card,opts={}){
   if(opts.quantity){const q=$("edit-qty");if(q)q.value=Math.max(1,Number(opts.quantity)||1)}
   if(opts.condition){const c=$("edit-condition");if(c)c.value=opts.condition}
   $("card-dialog").showModal();
-  if(opts.keepCamera&&cameraStream){
-    $("card-dialog").addEventListener("close",()=>{
-      if(cameraStream){liveRecognitionEnabled=true;stableLiveText="";stableLiveCount=0;runLiveRecognition()}
-    },{once:true});
-  }
   $("cancel-add").onclick=()=>$("card-dialog").close();
   $("confirm-add").onclick=()=>{
     const id=card.id;
@@ -2787,8 +2119,6 @@ function openAddDialog(card,opts={}){
     let addedItem=existing;
     if(existing){existing.quantity+=Math.max(1,Number($("edit-qty").value)||1);if(!existing.details&&cardDetails)existing.details=cardDetails;if(!existing.setTotal&&addTotal)existing.setTotal=addTotal;Object.assign(existing,quoteData)}
     else{addedItem={id,lang:selectedLang,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:parsedAdd.localId,setTotal:addTotal??null,image:card.image?(card.image.startsWith("data:")?card.image:toPtImageUrl(card.image+"/high.webp")):"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,finish:normalizeFinish($("edit-finish").value),addedAt:Date.now(),details:cardDetails,...quoteData};collection.push(addedItem)}
-    // v33: se a carta veio da fila de escaneadas, ela sai da fila ao ser adicionada.
-    if(opts.queueIndex!=null){scanQueue.splice(opts.queueIndex,1);renderScanQueue()}
     // v39: se a carta veio da lista de não reconhecidas, ela sai de lá ao ser adicionada.
     if(opts.unrecognizedId)removeUnrecognized(opts.unrecognizedId);
     saveCollection();
@@ -3678,11 +3008,10 @@ function applyPastedGhSettings(){
 function renderSyncDiag(){
   const set=(id,t)=>{const el=$(id);if(el)el.textContent=t};
   const s=loadGhSettings(),tok=getGhToken(),meta=getSyncMeta();
-  const units=collection.reduce((n,c)=>n+(Number(c.quantity)||1),0);
   set("sync-diag-token",tok?`Chave de acesso do GitHub salva neste aparelho: sim (${tokenTail(tok)}).`:"Chave de acesso do GitHub salva neste aparelho: não — insira a chave em Administração.");
   set("sync-diag-repo",(s.owner&&s.repo)?`Repositório: ${s.owner}/${s.repo} · ramificação ${s.branch} · arquivo ${s.path}`:"Repositório: não configurado — preencha dono e repositório em Administração.");
   set("sync-diag-last",`Última sincronização: ${meta.lastSyncAt?fmtDateTime(meta.lastSyncAt):"nunca"}${meta.lastUpAt?` · último envio ${fmtDateTime(meta.lastUpAt)}`:""}${meta.lastDownAt?` · último download ${fmtDateTime(meta.lastDownAt)}`:""}`);
-  set("sync-diag-cards",`Cartas neste aparelho: ${collection.length} diferentes · ${units} unidades no total.`);
+  set("sync-diag-cards",`Cartas neste aparelho: ${collection.length} diferentes.`);
   const dev=$("gh-device-status");
   if(dev)dev.textContent=`Configurações deste aparelho: ${(tok?"chave salva":"sem chave")} · ${(s.owner&&s.repo)?`${s.owner}/${s.repo} (${s.branch})`:"repositório não configurado"} · arquivo ${s.path}. Elas valem só aqui — não são sincronizadas.`;
 }
