@@ -993,8 +993,8 @@ function openItemDetails(item){
   <div class="details-price-hero"><span class="details-price-label">Preço de referência</span><span id="details-price-value" class="details-price-value">${detailsPriceHtml(item)}</span></div>
   <div id="details-body">${detailsHtml}</div>
   <div class="detail-block"><h4>Na sua coleção</h4><div class="detail-summary"><span><strong>Idioma</strong>${escapeHtml(langLabel)}</span><span><strong>Conservação</strong>${escapeHtml(conditionLabel(item.condition))}</span><span><strong>Quantidade</strong>${Number(item.quantity)||1}x</span><span><strong>Adicionada em</strong>${escapeHtml(added)}</span></div></div>
-  <section class="myp-quote-box hidden" id="details-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Toque em “Buscar cotação” para consultar.</div><div id="myp-price-results"></div><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
-  <div class="myp-quote-box hidden" id="details-edit-box"><div class="myp-quote-heading"><strong>Editar carta</strong></div><div class="dialog-fields"><label>Quantidade<input id="details-edit-qty" type="number" min="0" value="${Number(item.quantity)||1}"></label><label>Conservação<select id="details-edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}"${c===(item.condition||"NM")?" selected":""}>${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label><label>Preço manual (R$, opcional — em branco mantém o atual)<input id="details-edit-manual" inputmode="decimal" placeholder="ex.: 12,50"></label></div><div class="dialog-actions"><button class="secondary-btn" id="details-edit-cancel" type="button">Cancelar</button><button class="primary-btn" id="details-edit-save" type="button">Salvar alterações</button></div></div>
+  <section class="myp-quote-box hidden" id="details-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Toque em “Buscar cotação” para consultar.</div><button type="button" class="secondary-btn myp-search-btn" id="details-quote-live">Buscar ao vivo no MYP Cards</button><div id="myp-price-results"></div><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
+  <div class="myp-quote-box hidden" id="details-edit-box"><div class="myp-quote-heading"><strong>Editar carta</strong></div><div class="dialog-fields"><label>Nome<input id="details-edit-name" value="${escapeAttr(item.name||"")}"></label><label>Coleção<input id="details-edit-set" value="${escapeAttr(item.setName||"")}"></label><label>Número<input id="details-edit-number" value="${escapeAttr(formatCardNumber(item)||item.localId||"")}"></label><label>Quantidade<input id="details-edit-qty" type="number" min="0" value="${Number(item.quantity)||1}"></label><label>Conservação<select id="details-edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}"${c===(item.condition||"NM")?" selected":""}>${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label><label>Preço manual (R$, opcional — em branco mantém o atual)<input id="details-edit-manual" inputmode="decimal" placeholder="ex.: 12,50"></label></div><div class="dialog-actions"><button class="secondary-btn" id="details-edit-cancel" type="button">Cancelar</button><button class="primary-btn" id="details-edit-save" type="button">Salvar alterações</button></div></div>
   <div class="dialog-actions details-actions"><button class="secondary-btn danger-btn" id="details-remove" type="button">Remover carta</button><button class="secondary-btn" id="details-edit" type="button">Editar</button><button class="secondary-btn" id="details-quote" type="button">Buscar cotação</button><button class="primary-btn" id="close-details" type="button">Fechar</button></div>`;
   const dlg=$("card-dialog");
   // v29: no celular a ficha abre como página em tela cheia (ver CSS).
@@ -1010,6 +1010,9 @@ function openItemDetails(item){
     if(found)applyDetailsQuote(item);
     // Sem preço no GitHub Actions, lookupGhPriceFirst já chamou a consulta ao vivo.
   };
+  // v43: busca ao vivo direto no MYP, sem passar pelo levantamento do
+  // GitHub Actions — mostra todas as impressões para escolher a certa.
+  $("details-quote-live")?.addEventListener("click",()=>{selectedMypPrice=null;lookupMypPrice(item)});
   // Quando o usuário escolhe uma impressão no resultado da cotação, aplica o preço à carta.
   $("myp-price-results")?.addEventListener("click",()=>{setTimeout(()=>applyDetailsQuote(item),80)});
   $("details-edit").onclick=()=>{const b=$("details-edit-box");if(b)b.classList.toggle("hidden")};
@@ -1024,9 +1027,29 @@ function openItemDetails(item){
       item.quantity=q;
     }
     item.condition=$("details-edit-condition")?.value||item.condition;
+    // v43: editar nome, coleção e número da carta. Se a identidade mudou,
+    // o preço antigo (da impressão anterior) é descartado — a carta volta
+    // a "Sem cotação" e pode ser cotada de novo com "Buscar cotação".
+    const newName=($("details-edit-name")?.value||"").trim();
+    const newSet=($("details-edit-set")?.value||"").trim();
+    const parsedNum=parseCardNumber($("details-edit-number")?.value||"");
+    const totalChanged=parsedNum.total!=null&&(parsedNum.total??null)!==(item.setTotal??null);
+    const identityChanged=(newName&&newName!==item.name)||newSet!==(item.setName||"")||parsedNum.localId!==(item.localId||"")||totalChanged;
+    if(newName)item.name=newName;
+    item.setName=newSet;
+    item.localId=parsedNum.localId;
+    if(parsedNum.total!=null)item.setTotal=parsedNum.total;
+    if(identityChanged){
+      item.referencePrice=null;item.referenceAvgPrice=null;
+      item.mypInternalCode=null;item.mypCardCode=null;item.mypEditionCode=null;
+      item.priceSource=null;item.priceUpdatedAt=null;
+      item.manualPriceBackup=null;item.manualCheckedAt=null;
+    }
     const manual=parseFloat(String($("details-edit-manual")?.value||"").replace(/\./g,"").replace(",","."));
-    if(Number.isFinite(manual)&&manual>=0){item.referencePrice=manual;item.referenceAvgPrice=null;item.priceUpdatedAt=Date.now();item.priceSource="Manual";item.manualCheckedAt=null;item.manualPriceBackup=null}
-    saveCollection();openItemDetails(item);showToast("Carta atualizada.");
+    const manualSet=Number.isFinite(manual)&&manual>=0;
+    if(manualSet){item.referencePrice=manual;item.referenceAvgPrice=null;item.priceUpdatedAt=Date.now();item.priceSource="Manual";item.manualCheckedAt=null;item.manualPriceBackup=null}
+    saveCollection();openItemDetails(item);
+    showToast(identityChanged&&!manualSet?"Carta atualizada. O preço foi descartado porque o nome/número mudou — use “Buscar cotação” para cotar de novo.":"Carta atualizada.");
   };
   $("details-remove").onclick=()=>{
     if(!confirm(`Remover “${item.name}” (${item.setName||""} · ${formatCardNumber(item)||""}) da coleção?`))return;
@@ -2236,7 +2259,7 @@ async function lookupGhPriceFirst(card){
     const e=found.entry;
     selectedMypPrice={min_price:e.min_price??null,avg_price:e.avg_price??null,internal_code:e.myp_internal_code??null,card_code:e.myp_card_code??null,edition_code:e.myp_edition_code??null,_gh:true,_ghUpdatedAtMs:found.updatedAtMs||null};
     const when=formatGhUpdated(found.updatedAt);
-    if(status)status.textContent=`Cotação do levantamento GitHub Actions${when?` · atualizado em ${when}`:""} — MYP Cards via GitHub Actions. A impressão encontrada está selecionada abaixo; toque em “Buscar cotação” para tentar uma consulta ao vivo.`;
+    if(status)status.textContent=`Cotação do levantamento GitHub Actions${when?` · atualizado em ${when}`:""} — MYP Cards via GitHub Actions. A impressão encontrada está selecionada abaixo; toque em “Buscar ao vivo” para ver as outras impressões.`;
     if(results)results.innerHTML=`<button type="button" class="myp-price-choice selected" data-myp-choice="0"><span class="myp-price-choice-main"><strong>${escapeHtml(e.name||card.name||"")}</strong><small>${escapeHtml(e.edition||"Edição não informada")} · ${escapeHtml(e.myp_card_code||"")}</small></span><span class="myp-price-values">${e.min_price!=null?`<b>${money(e.min_price)}</b><small>menor</small>`:"<b>—</b><small>sem estoque</small>"}${e.avg_price!=null?`<b>${money(e.avg_price)}</b><small>média</small>`:""}</span></button>`;
     return true;
   }
