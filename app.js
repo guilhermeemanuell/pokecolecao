@@ -699,7 +699,10 @@ function renderAll(){renderStats();renderCollection();renderValue()}
 // renderStats agora só atualiza o subtítulo da Coleção; o resumo de
 // valores vive na tela de Valorização (renderValue).
 function renderStats(){
-  const count=collection.reduce((n,c)=>n+(Number(c.quantity)||1),0);
+  // v55: o subtítulo padrão conta cartas DIFERENTES, não unidades — uma
+  // carta 3x conta como 1 carta, não 3. (Os filtros continuam contando
+  // unidades, exceto "Cartas repetidas", que já conta diferentes.)
+  const count=collection.length;
   $("collection-subtitle").textContent=`${count} ${count===1?"carta":"cartas"} na sua coleção`;
 }
 function itemKey(c){return `${c.id}|${c.lang||"pt-br"}|${c.condition||""}`}
@@ -929,7 +932,9 @@ function formatCardDetailsHtml(d,item){
   if(d.evolveFrom)rows.push(["Evolui de",d.evolveFrom]);
   if(d.rarity)rows.push(["Raridade",trRarity(d.rarity)]);
   if(d.illustrator)rows.push(["Ilustrador",d.illustrator]);
-  if(d.setName||item?.setName)rows.push(["Conjunto",d.setName||item.setName]);
+  // v55: o rótulo é "Coleção" (não "Conjunto") e o nome aparece em
+  // português, como nos filtros (setDisplayName).
+  if(d.setName||item?.setName)rows.push(["Coleção",setDisplayName(d.setName||item.setName)]);
   if(item)rows.push(["Número",formatCardNumber(item)||"—"]);
   const grid=rows.length?`<div class="detail-block"><h4>Detalhes do cartão</h4><dl class="detail-grid">${rows.map(([k,v])=>`<div class="detail-cell"><span class="detail-cell-label">${escapeHtml(k)}</span><span class="detail-cell-value">${escapeHtml(v)}</span></div>`).join("")}</dl></div>`:"";
   const isPokemon=nkey(d.category).includes("pokemon");
@@ -1133,7 +1138,7 @@ function openItemDetails(item){
   <div id="details-body">${detailsHtml}</div>
   <div class="detail-block"><h4>Na sua coleção</h4><div class="detail-summary"><span><strong>Idioma</strong>${escapeHtml(langLabel)}</span><span><strong>Conservação</strong>${escapeHtml(conditionLabel(item.condition))}</span><span><strong>Quantidade</strong>${Number(item.quantity)||1}x</span><span><strong>Adicionada em</strong>${escapeHtml(added)}</span></div></div>
   <section class="myp-quote-box hidden" id="details-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Toque em “Buscar cotação” para consultar.</div><button type="button" class="secondary-btn myp-search-btn" id="details-quote-live">Buscar ao vivo no MYP Cards</button><div id="myp-price-results"></div><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
-  <div class="myp-quote-box hidden" id="details-edit-box"><div class="myp-quote-heading"><strong>Editar carta</strong></div><div class="dialog-fields"><label>Nome<input id="details-edit-name" value="${escapeAttr(item.name||"")}"></label><label>Coleção<input id="details-edit-set" value="${escapeAttr(item.setName||"")}"></label><label>Número<input id="details-edit-number" value="${escapeAttr(formatCardNumber(item)||item.localId||"")}"></label><label>Quantidade<input id="details-edit-qty" type="number" min="0" value="${Number(item.quantity)||1}"></label><label>Conservação<select id="details-edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}"${c===(item.condition||"NM")?" selected":""}>${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label><label>Preço manual (R$, opcional — em branco mantém o atual)<input id="details-edit-manual" inputmode="decimal" placeholder="ex.: 12,50"></label></div><div class="dialog-actions"><button class="secondary-btn" id="details-edit-cancel" type="button">Cancelar</button><button class="secondary-btn" id="details-refresh-image" type="button">Atualizar imagem</button><button class="secondary-btn" id="details-pick-image" type="button">Escolher imagem</button><button class="primary-btn" id="details-edit-save" type="button">Salvar alterações</button></div><div id="details-image-picker" class="image-picker hidden"></div></div>
+  <div class="myp-quote-box hidden" id="details-edit-box"><div class="myp-quote-heading"><strong>Editar carta</strong></div><div class="dialog-fields"><label>Nome<input id="details-edit-name" value="${escapeAttr(item.name||"")}"></label><label>Coleção<input id="details-edit-set" value="${escapeAttr(item.setName||"")}"></label><label>Número<input id="details-edit-number" value="${escapeAttr(formatCardNumber(item)||item.localId||"")}"></label><label>Quantidade<input id="details-edit-qty" type="number" min="0" value="${Number(item.quantity)||1}"></label><label>Conservação<select id="details-edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}"${c===(item.condition||"NM")?" selected":""}>${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label><label>Preço manual (R$, opcional — em branco mantém o atual)<input id="details-edit-manual" inputmode="decimal" placeholder="ex.: 12,50"></label></div><div class="dialog-actions"><button class="secondary-btn" id="details-edit-cancel" type="button">Cancelar</button><button class="secondary-btn" id="details-pick-image" type="button">Escolher imagem</button><button class="primary-btn" id="details-edit-save" type="button">Salvar alterações</button></div><div id="details-image-picker" class="image-picker hidden"></div></div>
   <div class="dialog-actions details-actions"><button class="secondary-btn danger-btn" id="details-remove" type="button">Remover carta</button><button class="secondary-btn" id="details-edit" type="button">Editar</button><button class="secondary-btn" id="details-quote" type="button">Buscar cotação</button><button class="primary-btn" id="close-details" type="button">Fechar</button></div>`;
   const dlg=$("card-dialog");
   // v29: no celular a ficha abre como página em tela cheia (ver CSS).
@@ -1166,14 +1171,6 @@ function openItemDetails(item){
   $("myp-price-results")?.addEventListener("click",()=>{setTimeout(()=>applyDetailsQuote(item),80)});
   $("details-edit").onclick=()=>{const b=$("details-edit-box");if(b)b.classList.toggle("hidden")};
   $("details-edit-cancel").onclick=()=>$("details-edit-box")?.classList.add("hidden");
-  // v46: força a busca da imagem e dos dados no catálogo (para cartas
-  // editadas antes da correção ou quando a busca automática não achou).
-  $("details-refresh-image")?.addEventListener("click",async()=>{
-    showToast("Buscando a imagem e os dados no catálogo…");
-    const ok=await refreshCardIdentity(item);
-    openItemDetails(item);
-    showToast(ok?"Imagem e dados atualizados.":"Não encontrei essa carta no catálogo — confira o nome e o número.");
-  });
   // v54: abre o seletor com a pré-visualização das impressões.
   $("details-pick-image")?.addEventListener("click",()=>{showImagePicker(item)});
   $("details-edit-save").onclick=async()=>{
@@ -1348,6 +1345,7 @@ const SET_PT={
   "Celebrations":"Celebrações",
   "Crown Zenith":"Realeza Absoluta",
   "Lost Origin":"Origem Perdida",
+  "Silver Tempest":"Tempestade Prateada",
   "Evolving Skies":"Céus em Evolução"
 };
 function setDisplayName(stored){return SET_PT[stored]||stored}
@@ -1448,6 +1446,10 @@ function renderCollection(){
     // repetidas (ex.: uma 2x e outra 3x = 2 cartas repetidas, não 5).
     const count=mode==="duplicates"?matched.length:matched.reduce((n,c)=>n+(Number(c.quantity)||1),0);
     $("collection-subtitle").textContent=`${label} — ${count} ${count===1?"carta":"cartas"}`;
+  }else{
+    // v55: ao voltar para "Padrão", o subtítulo volta ao padrão — antes
+    // ficava mostrando o filtro anterior.
+    renderStats();
   }
   $("collection-grid").className="";
   $("collection-grid").innerHTML=items.length?renderGroupedCollection(items):`<div class="empty-state"><div class="empty-icon">▧</div><strong>${collection.length?"Nenhum resultado":"Nenhuma carta por enquanto"}</strong><span>${collection.length?"Ajuste a busca ou o filtro.":"Use o leitor para começar seu inventário."}</span></div>`;
