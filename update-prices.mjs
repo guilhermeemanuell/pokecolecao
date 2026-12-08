@@ -93,7 +93,7 @@ async function fetchMypByName(name) {
   const headers = {
     Accept: "application/json",
     "Accept-Language": "pt-BR",
-    "User-Agent": "Pokecolecao/24 (GitHub Actions price updater)",
+    "User-Agent": "Pokecolecao/59 (GitHub Actions price updater)",
   };
   if (HAS_TOKEN) headers["X-Api-Token"] = TOKEN;
   const response = await fetch(`${MYP_API}/pokemon/carta/${encodeURIComponent(name)}`, { headers });
@@ -226,6 +226,9 @@ async function main() {
           myp_internal_code: best.raw.internal_code ?? null,
           myp_card_code: best.raw.card_code ?? null,
           myp_edition_code: best.raw.edition_code ?? null,
+          // v59: nome em inglês do MYP — o app usa para buscar a imagem no
+          // catálogo quando o nome em português difere do inglês.
+          name_en: best.raw.name_en ?? null,
           edition: best.edition,
           checkedAt,
         });

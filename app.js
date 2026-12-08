@@ -711,10 +711,15 @@ function itemKey(c){return `${c.id}|${c.lang||"pt-br"}|${c.condition||""}`}
 // ficha, ao tocar na carta. Só fica um selo "×N" quando a quantidade é
 // maior que 1. A quantidade continua editável na ficha (botão Editar).
 function tile(c){
-  const img=c.image?`<img src="${escapeAttr(c.image)}" alt="${escapeAttr(c.name)}" loading="lazy">`:`<span class="tile-no-image">▧</span>`;
   const qty=(Number(c.quantity)||1)>1?`<span class="tile-qty-badge">×${Number(c.quantity)||1}</span>`:"";
   const fav=c.favorite?`<span class="tile-fav-badge" aria-label="Favorita">★</span>`:"";
-  return `<article class="card-tile" data-key="${escapeAttr(itemKey(c))}" tabindex="0" role="button" aria-label="Ver detalhes de ${escapeAttr(c.name)}"><div class="tile-image">${img}${qty}${fav}</div></article>`;
+  if(!c.image){
+    // v59: carta sem imagem mostra o nome e o número em texto (mesmo
+    // padrão das cartas não encontradas).
+    const numText=formatCardNumber(c)||"";
+    return `<article class="card-tile" data-key="${escapeAttr(itemKey(c))}" tabindex="0" role="button" aria-label="Ver detalhes de ${escapeAttr(c.name)}"><div class="tile-image tile-unrec"><div class="tile-unrec-name"><strong>${escapeHtml(c.name)}</strong>${numText?`<span>nº ${escapeHtml(numText)}</span>`:""}</div>${qty}${fav}</div></article>`;
+  }
+  return `<article class="card-tile" data-key="${escapeAttr(itemKey(c))}" tabindex="0" role="button" aria-label="Ver detalhes de ${escapeAttr(c.name)}"><div class="tile-image"><img src="${escapeAttr(c.image)}" alt="${escapeAttr(c.name)}" loading="lazy">${qty}${fav}</div></article>`;
 }
 
 // v22 — Tradução e classificação das cartas -----------------------------------
@@ -1018,6 +1023,8 @@ function applyDetailsQuote(item){
   item.priceUpdatedAt=selectedMypPrice._ghUpdatedAtMs||Date.now();
   item.priceSource=selectedMypPrice._gh?"MYP Cards (GitHub Actions)":selectedMypPrice._proxy?"MYP Cards (intermediário Cloudflare)":"MYP Cards";
   saveCollection();
+  // v59: preço veio do MYP mas a imagem não — tenta pelo nome em inglês.
+  if(!item.image&&selectedMypPrice?.name_en)fillImageFromMypEn(item,selectedMypPrice);
   const pv=$("details-price-value");if(pv)pv.innerHTML=detailsPriceHtml(item);
   return true;
 }
@@ -1037,7 +1044,11 @@ function isCardImageStale(item){
   if(!m)return false;
   return m[1]!==stripZeros(item.localId||"");
 }
-async function refreshCardIdentity(item){
+// v59: nameOverride permite buscar pelo nome em inglês do MYP Cards quando
+// o nome em português difere (ex.: "Laboratório Metálico" = "Full Metal
+// Lab"). A identidade digitada continua sendo autoridade (v45) — só
+// id/imagem/detalhes mudam, e só com o número conferindo.
+async function refreshCardIdentity(item,nameOverride){
   const key=itemKey(item);
   // v45: o reparo automático da ficha e o salvar da edição disparavam a
   // mesma busca ao mesmo tempo — uma só busca por carta por vez.
@@ -1045,7 +1056,7 @@ async function refreshCardIdentity(item){
   const p=(async()=>{
     identityRepairTried.add(key);
     try{
-      const row={name:cleanCsvName(item.name||""),setName:item.setName||"",localId:item.localId||"",setTotal:item.setTotal??null,quantity:Number(item.quantity)||1,condition:item.condition||"NM",lang:item.lang||"pt-br",manualPrice:null};
+      const row={name:cleanCsvName(nameOverride||item.name||""),setName:item.setName||"",localId:item.localId||"",setTotal:item.setTotal??null,quantity:Number(item.quantity)||1,condition:item.condition||"NM",lang:item.lang||"pt-br",manualPrice:null};
       // Sem número não há como identificar a impressão — não adivinha.
       if(!row.localId)return false;
       const catalog=await getCatalogCards();
@@ -1066,6 +1077,23 @@ async function refreshCardIdentity(item){
   })();
   identityRepairRunning.set(key,p);
   try{return await p}finally{identityRepairRunning.delete(key)}
+}
+// v59: tenta preencher a imagem de uma carta sem imagem usando o nome em
+// inglês que o MYP Cards devolve (name_en). O MYP reconhece pelo nome em
+// português e puxa o preço, mas o catálogo (TCGdex) só tem o nome em inglês
+// — sem o nome certo, o reconhecimento não acha a impressão e a imagem não vem.
+async function fillImageFromMypEn(item,mypProduct){
+  if(!item||item.image)return false;
+  const enName=(mypProduct?.name_en||"").trim();
+  if(!enName||normalize(enName)===normalize(item.name||""))return false;
+  const ok=await refreshCardIdentity(item,enName);
+  if(ok){
+    // a imagem chegou depois da ficha/grade já terem renderizado — atualiza
+    if($("card-dialog")?.open)openItemDetails(item);
+    else renderCollection();
+    showToast("Imagem encontrada no catálogo.");
+  }
+  return ok;
 }
 // v54: pré-visualização das impressões para o usuário escolher a
 // imagem. Lista as impressões com o mesmo nome (e o mesmo número, quando
@@ -2520,13 +2548,18 @@ function openAddDialog(card,opts={}){
     // v16: o campo Número aceita "055 / 165" — guarda o total junto com a carta.
     const parsedAdd=parseCardNumber($("edit-number").value);
     const addTotal=parsedAdd.total??setTotalOf(card);
+    let addedItem=existing;
     if(existing){existing.quantity+=Math.max(1,Number($("edit-qty").value)||1);if(!existing.details&&cardDetails)existing.details=cardDetails;if(!existing.setTotal&&addTotal)existing.setTotal=addTotal;Object.assign(existing,quoteData)}
-    else collection.push({id,lang:selectedLang,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:parsedAdd.localId,setTotal:addTotal??null,image:card.image?(card.image.startsWith("data:")?card.image:card.image+"/high.webp"):"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,addedAt:Date.now(),details:cardDetails,...quoteData});
+    else{addedItem={id,lang:selectedLang,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:parsedAdd.localId,setTotal:addTotal??null,image:card.image?(card.image.startsWith("data:")?card.image:card.image+"/high.webp"):"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,addedAt:Date.now(),details:cardDetails,...quoteData};collection.push(addedItem)}
     // v33: se a carta veio da fila de escaneadas, ela sai da fila ao ser adicionada.
     if(opts.queueIndex!=null){scanQueue.splice(opts.queueIndex,1);renderScanQueue()}
     // v39: se a carta veio da lista de não reconhecidas, ela sai de lá ao ser adicionada.
     if(opts.unrecognizedId)removeUnrecognized(opts.unrecognizedId);
-    saveCollection();$("card-dialog").close();showToast(quoteData.referencePrice!=null?"Carta adicionada com cotação.":"Carta adicionada sem cotação.");if(isGhConfigured())showLocalOnlyBanner();navigate("collection");
+    saveCollection();
+    // v59: o MYP reconheceu a carta (preço veio) mas a imagem não — tenta
+    // buscar a imagem no catálogo pelo nome em inglês do MYP (name_en).
+    if(addedItem&&!addedItem.image)fillImageFromMypEn(addedItem,selectedMypPrice);
+    $("card-dialog").close();showToast(quoteData.referencePrice!=null?"Carta adicionada com cotação.":"Carta adicionada sem cotação.");if(isGhConfigured())showLocalOnlyBanner();navigate("collection");
   };
   $("myp-search").onclick=()=>lookupMypPrice(card);
   lookupGhPriceFirst(card);
@@ -2617,7 +2650,7 @@ async function lookupGhPriceFirst(card){
   try{const cache=await loadGhPrices();found=cache?findGhPrice(cache,card):null}catch{found=null}
   if(found&&found.entry&&(found.entry.min_price!=null||found.entry.avg_price!=null)){
     const e=found.entry;
-    selectedMypPrice={min_price:e.min_price??null,avg_price:e.avg_price??null,internal_code:e.myp_internal_code??null,card_code:e.myp_card_code??null,edition_code:e.myp_edition_code??null,_gh:true,_ghUpdatedAtMs:found.updatedAtMs||null};
+    selectedMypPrice={min_price:e.min_price??null,avg_price:e.avg_price??null,internal_code:e.myp_internal_code??null,card_code:e.myp_card_code??null,edition_code:e.myp_edition_code??null,name_en:e.name_en??null,_gh:true,_ghUpdatedAtMs:found.updatedAtMs||null};
     const when=formatGhUpdated(found.updatedAt);
     if(status)status.textContent=`Cotação do levantamento GitHub Actions${when?` · atualizado em ${when}`:""} — MYP Cards via GitHub Actions. A impressão encontrada está selecionada abaixo; toque em “Buscar ao vivo” para ver as outras impressões.`;
     if(results)results.innerHTML=`<button type="button" class="myp-price-choice selected" data-myp-choice="0"><span class="myp-price-choice-main"><strong>${escapeHtml(e.name||card.name||"")}</strong><small>${escapeHtml(e.edition||"Edição não informada")} · ${escapeHtml(e.myp_card_code||"")}</small></span><span class="myp-price-values">${e.min_price!=null?`<b>${money(e.min_price)}</b><small>menor</small>`:"<b>—</b><small>sem estoque</small>"}${e.avg_price!=null?`<b>${money(e.avg_price)}</b><small>média</small>`:""}</span></button>`;
