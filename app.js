@@ -828,32 +828,32 @@ function classifyCard(c){
 const POKEMON_SUBS=[["basic","Básico"],["stage1","Estágio 1"],["stage2","Estágio 2"],["special","Mecânicas Especiais"]];
 const TRAINER_SUBS=[["item","Itens"],["supporter","Apoiadores"],["tool","Ferramentas Pokémon"],["stadium","Estádios"],["other","Outros Treinadores"]];
 const ENERGY_SUBS=[["basic","Básicas"],["special","Especiais"]];
-// Chave de ordenação da hierarquia: [grupo, tipo/sub, ...]. Cartas sem
+// Chave de ordenação da hierarquia: [grupo, tipo, ...]. Cartas sem
 // classificação vão para o fim ([3,...]).
 // v46: dentro do mesmo nível, ordem alfabética de A a Z pelo nome da carta
 // (pt-BR, com números no lugar certo: "Carta 2" antes de "Carta 10").
 // Desempate: coleção, depois número.
+// v48: a ordem alfabética é PURA dentro de cada tipo/categoria — o estágio
+// (Básico/Estágio 1/Estágio 2/Mecânicas Especiais) e o subtipo de
+// Treinador/Energia NÃO separam mais a ordem. Antes, um Arcanine
+// (Estágio 1) ficava depois de um Charmander (Básico) só por ser Estágio 1,
+// mesmo sendo "A" < "C". O estágio continua disponível como filtro.
 function hierarchyKey(c){
   const k=classifyCard(c);
   if(!k)return [3,0,0];
   if(k.kind==="pokemon"){
     const ti=TYPE_GROUPS.findIndex(g=>g.key===k.type);
-    const si=POKEMON_SUBS.findIndex(([s])=>s===k.sub);
-    return [0,ti<0?TYPE_GROUPS.length:ti,si<0?99:si];
+    return [0,ti<0?TYPE_GROUPS.length:ti,0];
   }
-  if(k.kind==="trainer"){
-    const si=TRAINER_SUBS.findIndex(([s])=>s===k.sub);
-    return [1,si<0?99:si,0];
-  }
-  const si=ENERGY_SUBS.findIndex(([s])=>s===k.sub);
-  return [2,si<0?99:si,0];
+  if(k.kind==="trainer")return [1,0,0];
+  return [2,0,0];
 }
 function nameCompare(a,b){return String(a||"").localeCompare(String(b||""),"pt-BR",{numeric:true,sensitivity:"base"})}
 function renderGroupedCollection(items){
   const ordered=[...items].sort((a,b)=>{
     const ka=hierarchyKey(a),kb=hierarchyKey(b);
     for(let i=0;i<3;i++){if(ka[i]!==kb[i])return ka[i]-kb[i]}
-    // v46: alfabética dentro do tipo/categoria — nome, coleção, número.
+    // v46/v48: alfabética pura dentro do tipo/categoria — nome, coleção, número.
     return nameCompare(a.name,b.name)||nameCompare(a.setName,b.setName)||nameCompare(a.localId,b.localId);
   });
   return `<div class="card-grid">${ordered.map(c=>tile(c)).join("")}</div>`;
@@ -861,7 +861,7 @@ function renderGroupedCollection(items){
 // Busca em segundo plano os dados que faltam (cartas antigas, sem classificação).
 const backfillTried=new Set();let backfillRunning=false;
 const DETAILS_VERSION=2;
-function needsBackfill(c){return c.id&&!backfillTried.has(itemKey(c))&&(!c.details||(c.details._v||1)<DETAILS_VERSION)}
+function needsBackfill(c){return c.id&&!backfillTried.has(itemKey(c))&&(!detailsMeaningful(c.details)||(c.details._v||1)<DETAILS_VERSION)}
 async function backfillDetails(){
   if(backfillRunning)return;
   const todo=collection.filter(needsBackfill);
@@ -875,10 +875,18 @@ async function backfillDetails(){
       await Promise.all(todo.slice(i,i+4).map(async c=>{
         backfillTried.add(itemKey(c));
         const full=await fetchBestDetail(c.id);
-        if(!full)return;
-        c.details=extractCardDetails(full);
-        if(!c.setName&&c.details.setName)c.setName=c.details.setName;
-        done++;changed=true;
+        if(full){
+          c.details=extractCardDetails(full);
+          if(c.details&&!c.setName&&c.details.setName)c.setName=c.details.setName;
+          done++;changed=true;
+          return;
+        }
+        // v48: sem detalhe pelo id (carta manual, id "manual-...", ou busca
+        // falhou) — tenta reconhecer pelo nome/número e preencher imagem e
+        // dados. É o que move a carta para o grupo certo (e para o lugar
+        // alfabético dela) em vez de deixá-la no fim da grade.
+        const ok=await refreshCardIdentity(c);
+        if(ok){done++;changed=true}
       }));
     }
   }finally{backfillRunning=false}
@@ -926,9 +934,13 @@ function formatCardDetailsHtml(d,item){
   if(!grid&&!attacksBlock&&!effect&&!desc)return `<section class="card-details" aria-label="Dados completos da carta"><p class="detail-note">O catálogo não retornou dados completos para esta carta.</p></section>`;
   return `<section class="card-details" aria-label="Dados completos da carta">${grid}${attacksBlock}${effect}${desc}</section>`;
 }
+// v48: "detalhes" só contam se trouxerem algum dado real do catálogo.
+// Cartas manuais antigas guardaram um objeto vazio — elas também precisam
+// do preenchimento automático (backfill).
+function detailsMeaningful(d){return !!d&&(d.category!=null||d.hp!=null||(d.types&&d.types.length)||d.stage||d.trainerType||d.energyType||(d.attacks&&d.attacks.length)||(d.abilities&&d.abilities.length))}
 function extractCardDetails(card){
   if(!card)return null;
-  return {
+  const d={
     hp:card.hp??null,
     types:Array.isArray(card.types)?card.types:[],
     stage:card.stage||null,
@@ -950,6 +962,12 @@ function extractCardDetails(card){
     description:card.description||null,
     setName:card.set?.name||null
   };
+  // v48: carta sem nenhum dado do catálogo (adicionada à mão sem
+  // correspondência) não guarda um objeto vazio — guarda null. Com o objeto
+  // vazio, a carta parecia "com detalhes" e o preenchimento automático
+  // (backfill) nunca rodava, então ela ficava sem classificação, no fim da
+  // grade, fora do lugar alfabético dela.
+  return detailsMeaningful(d)?d:null;
 }
 // v15: ficha completa da carta. Clicar em qualquer parte do tile (imagem
 // incluída) abre a ficha; o zoom virou um botão "Ampliar imagem" dentro dela.
@@ -1036,7 +1054,7 @@ function openItemDetails(item){
   const image=item.image||"";
   const d0=item.details||null;
   const detailsHtml=d0?formatCardDetailsHtml(d0,item)
-    :item.id?`<div id="details-loading" class="card-details"><p class="detail-note">Carregando características…</p></div>`
+    :item.id&&!String(item.id).startsWith("manual-")?`<div id="details-loading" class="card-details"><p class="detail-note">Carregando características…</p></div>`
     :`<div class="card-details"><p class="detail-note">Os dados completos desta carta não estavam salvos (versão antiga ou importação sem detalhe). Os dados básicos acima continuam válidos.</p></div>`;
   $("dialog-content").innerHTML=`<form method="dialog" class="dialog-top"><span>${escapeHtml(item.name)}</span><button class="icon-btn" aria-label="Fechar">✕</button></form>
   ${image?`<div class="details-hero"><img src="${escapeAttr(image)}" alt="${escapeAttr(item.name)}"><button class="secondary-btn details-zoom-btn" id="details-zoom" type="button">Ampliar imagem</button></div>`:""}
@@ -1127,14 +1145,15 @@ function openItemDetails(item){
     collection=collection.filter(c=>c!==item);saveCollection();dlg.close();showToast("Carta removida.");
   };
   // Carta sem detalhes salvos: busca o detalhe no TCGdex ao abrir a ficha.
-  if(!d0&&item.id){
+  // v48: carta manual (id "manual-...") não está no catálogo — não busca.
+  if(!d0&&item.id&&!String(item.id).startsWith("manual-")){
     (async()=>{
       const full=await fetchBestDetail(item.id);
       if(token!==detailsFetchToken)return;
       if(!full){const el=$("details-loading");if(el)el.outerHTML=`<div class="card-details"><p class="detail-note">Não foi possível carregar os dados completos desta carta no catálogo. Os dados básicos acima continuam válidos.</p></div>`;return}
       const d=extractCardDetails(full);
       item.details=d;
-      if(!item.setName&&d.setName)item.setName=d.setName;
+      if(d&&!item.setName&&d.setName)item.setName=d.setName;
       const dt=setTotalOf(full);
       if(!item.setTotal&&dt)item.setTotal=dt;
       saveCollection();
@@ -3331,7 +3350,21 @@ $("export-collection")?.addEventListener("click",exportCollection);
 $("import-csv")?.addEventListener("click",()=>$("csv-import-file")?.click());
 $("csv-import-file")?.addEventListener("change",async e=>{const f=e.target.files?.[0];e.target.value="";if(f)await handleCsvFile(f)});
 initAdmin();
+// v48: no computador, clicar fora do modal (no fundo escuro) fecha o
+// modal. Vale para todos os diálogos: ficha da carta, confirmação de
+// leitura, importação de CSV, conflito de sincronização, colar
+// configurações e zoom. No celular a ficha é tela cheia, então não há
+// "fora" para clicar. O clique só fecha quando o alvo é o próprio
+// <dialog> (o fundo); cliques dentro do conteúdo não fecham.
+function enableBackdropClose(dlg){
+  if(!dlg||dlg.__backdropClose)return;
+  dlg.__backdropClose=true;
+  dlg.addEventListener("click",e=>{if(e.target===dlg)dlg.close()});
+}
+function initBackdropClose(){document.querySelectorAll("dialog").forEach(enableBackdropClose)}
+
 initAutoSync();
 initUpdateCheck();
+initBackdropClose();
 mypTicker=setInterval(updateMypCounter,500);
 if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(()=>{}))}
