@@ -774,6 +774,12 @@ function holoBorder(c){return normalizeFinish(c&&c.finish)==="foil"?`<span class
 // cobre a borda e a arte; no reverse cobre SÓ a moldura, não a arte nem a
 // borda — é o contrário exato da foil. A janela da arte (--art-*) segue
 // o layout da carta Pokémon (arte no topo, ~11% a ~47%).
+// v73: o contorno externo (fora) e a janela da arte agora são retângulos
+// arredondados. Antes os dois eram retângulos de cantos retos: na grade,
+// ao inclinar a carta com o mouse, o arco-íris aparecia "dentro de um
+// retângulo" e as pontas ficavam cortadas durante o movimento. O raio do
+// fora é o raio interno + a espessura da borda, para o anel da borda ficar
+// uniforme; a arte ganha um raio pequeno (4px).
 function recortarHolo(card){
   if(!card||typeof getComputedStyle!=="function")return;
   const css=getComputedStyle(card);
@@ -781,15 +787,18 @@ function recortarHolo(card){
   const w=card.clientWidth,h=card.clientHeight;
   if(!w||!h)return;
   const i=v('--borda'),r=v('--raio');
-  const fora=`M0 0H${w}V${h}H0Z`;
-  const dentro=`M${i+r} ${i}H${w-i-r}A${r} ${r} 0 0 1 ${w-i} ${i+r}`+
-    `V${h-i-r}A${r} ${r} 0 0 1 ${w-i-r} ${h-i}`+
-    `H${i+r}A${r} ${r} 0 0 1 ${i} ${h-i-r}`+
-    `V${i+r}A${r} ${r} 0 0 1 ${i+r} ${i}Z`;
-  const r1=n=>Math.round(n*10)/10;
-  const arte=`M${r1(w*v('--art-left')/100)} ${r1(h*v('--art-top')/100)}`+
-    `H${r1(w*(1-v('--art-right')/100))}V${r1(h*(1-v('--art-bottom')/100))}`+
-    `H${r1(w*v('--art-left')/100)}Z`;
+  const f=n=>Math.round(n*10)/10;
+  const ret=(x,y,ww,hh,rr)=>{
+    rr=Math.max(0,Math.min(rr,ww/2,hh/2));
+    return `M${f(x+rr)} ${f(y)}H${f(x+ww-rr)}A${f(rr)} ${f(rr)} 0 0 1 ${f(x+ww)} ${f(y+rr)}`+
+      `V${f(y+hh-rr)}A${f(rr)} ${f(rr)} 0 0 1 ${f(x+ww-rr)} ${f(y+hh)}`+
+      `H${f(x+rr)}A${f(rr)} ${f(rr)} 0 0 1 ${f(x)} ${f(y+hh-rr)}`+
+      `V${f(y+rr)}A${f(rr)} ${f(rr)} 0 0 1 ${f(x+rr)} ${f(y)}Z`;
+  };
+  const fora=ret(0,0,w,h,r+i);
+  const dentro=ret(i,i,w-2*i,h-2*i,r);
+  const ax=w*v('--art-left')/100,ay=h*v('--art-top')/100;
+  const arte=ret(ax,ay,w*(1-v('--art-right')/100)-ax,h*(1-v('--art-bottom')/100)-ay,4);
   const caminho=d=>`path(evenodd, "${d}")`;
   const isFoil=card.classList.contains('tile-foil');
   card.style.setProperty('--recorte',caminho((isFoil?fora:'')+dentro+arte));

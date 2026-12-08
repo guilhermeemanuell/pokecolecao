@@ -571,7 +571,10 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
    - .borda-holo: arco-íris só na borda da carta.
    - O recorte (--recorte / --anel) é calculado no JS (recortarHolo) a partir
      do tamanho real da carta: no foil o arco-íris cobre a borda e a arte;
-     no reverse cobre a moldura, não a arte. */
+     no reverse cobre a moldura, não a arte.
+   - v73: o contorno externo e a janela da arte são retângulos arredondados
+     (antes eram de cantos retos e o efeito aparecia "dentro de um
+     retângulo", cortado nas pontas ao inclinar a carta). */
 .tile-image.tile-foil, .tile-image.tile-reverse,
 .details-hero-img.tile-foil, .details-hero-img.tile-reverse{
   --x: 50%; --y: 50%;
