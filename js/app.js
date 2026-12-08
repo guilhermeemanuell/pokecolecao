@@ -779,7 +779,9 @@ function holoBorder(c){return normalizeFinish(c&&c.finish)==="foil"?`<span class
 // ao inclinar a carta com o mouse, o arco-íris aparecia "dentro de um
 // retângulo" e as pontas ficavam cortadas durante o movimento. O raio do
 // fora é o raio interno + a espessura da borda, para o anel da borda ficar
-// uniforme; a arte ganha um raio pequeno (4px).
+// uniforme; a arte ganha um raio pequeno.
+// v74: raios pela metade — --raio passou de 12px para 6px (CSS) e a arte
+// de 4px para 2px; o fora fica 6+8=14px.
 function recortarHolo(card){
   if(!card||typeof getComputedStyle!=="function")return;
   const css=getComputedStyle(card);
@@ -798,7 +800,7 @@ function recortarHolo(card){
   const fora=ret(0,0,w,h,r+i);
   const dentro=ret(i,i,w-2*i,h-2*i,r);
   const ax=w*v('--art-left')/100,ay=h*v('--art-top')/100;
-  const arte=ret(ax,ay,w*(1-v('--art-right')/100)-ax,h*(1-v('--art-bottom')/100)-ay,4);
+  const arte=ret(ax,ay,w*(1-v('--art-right')/100)-ax,h*(1-v('--art-bottom')/100)-ay,2);
   const caminho=d=>`path(evenodd, "${d}")`;
   const isFoil=card.classList.contains('tile-foil');
   card.style.setProperty('--recorte',caminho((isFoil?fora:'')+dentro+arte));

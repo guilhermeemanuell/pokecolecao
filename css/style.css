@@ -157,11 +157,11 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 .search-input,.select-input{background:#ffffff;border:1px solid #d1d5db;color:#111827;border-radius:10px;padding:10px 12px;font-size:12px;outline:none}
 .search-input{width:min(250px,30vw)}
 .select-input{min-width:135px}
-.card-tile{background:var(--panel);border:1px solid var(--line);border-radius:15px;overflow:hidden;transition:transform .15s,border-color .15s;display:flex;flex-direction:column;cursor:pointer}
-.card-tile:hover{transform:translateY(-3px);border-color:#cbd5e1}
+.card-tile{position:relative;transition:transform .15s;display:flex;flex-direction:column;cursor:pointer}
+.card-tile:hover{transform:translateY(-3px);z-index:2}
 /* v29: o tile é praticamente só a imagem da carta — a altura vem da
    proporção da carta (600/825), sem texto embaixo. */
-.tile-image{position:relative;height:auto;aspect-ratio:600/825;overflow:hidden;background:#f7f8fa;display:block;padding:0}
+.tile-image{position:relative;height:auto;aspect-ratio:600/825;overflow:hidden;display:block;padding:0}
 .tile-image img{display:block;width:100%;height:100%;object-fit:contain;cursor:pointer}
 .tile-qty-badge{position:absolute;right:8px;bottom:8px;background:#111827d9;color:#ffffff;font-size:11px;font-weight:700;padding:4px 8px;border-radius:999px;pointer-events:none}
 /* v50: estrela da carta favoritada no canto superior ESQUERDO do tile,
@@ -556,7 +556,7 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 .unrec-section-title span{color:#6b7280;font-weight:600}
 /* v57: tile de carta não encontrada — mesmo tamanho do tile da coleção,
    com o nome em texto (não há imagem). */
-.tile-image.tile-unrec{display:flex;align-items:center;justify-content:center;padding:14px;text-align:center}
+.tile-image.tile-unrec{display:flex;align-items:center;justify-content:center;padding:14px;text-align:center;background:#f7f8fa;border:1px solid var(--line);border-radius:15px}
 .tile-unrec-name{display:grid;gap:5px;min-width:0}
 .tile-unrec-name strong{font-size:15px;line-height:1.3;color:#111827;overflow-wrap:break-word}
 .tile-unrec-name span{font-size:11px;color:#6b7280}
@@ -574,13 +574,17 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
      no reverse cobre a moldura, não a arte.
    - v73: o contorno externo e a janela da arte são retângulos arredondados
      (antes eram de cantos retos e o efeito aparecia "dentro de um
-     retângulo", cortado nas pontas ao inclinar a carta). */
+     retângulo", cortado nas pontas ao inclinar a carta).
+   - v74: o tile (.card-tile) não tem mais fundo, borda nem overflow:hidden
+     — era ele que cortava a carta inclinada no retângulo do tile e deixava
+     a parte de baixo reta; a carta agora fica totalmente visível ao inclinar,
+     como na ficha. O raio dos cantos foi reduzido à metade (--raio 6px). */
 .tile-image.tile-foil, .tile-image.tile-reverse,
 .details-hero-img.tile-foil, .details-hero-img.tile-reverse{
   --x: 50%; --y: 50%;
   --rx: 0deg; --ry: 0deg;
   --art-top: 11%; --art-right: 8%; --art-bottom: 53%; --art-left: 8%;
-  --borda: 8px; --raio: 12px;
+  --borda: 8px; --raio: 6px;
   position: relative; isolation: isolate;
   transform: perspective(700px) rotateX(var(--rx)) rotateY(var(--ry));
   transition: transform .15s ease-out;
