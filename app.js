@@ -1128,6 +1128,98 @@ async function showImagePicker(item){
     box.innerHTML=`<p class="image-picker-status">Não foi possível carregar as imagens. Verifique a internet e tente de novo.</p>`;
   }
 }
+// v57: ficha de uma carta não encontrada — comportamento padrão de uma
+// carta: as informações que dá para puxar, o botão de procurar imagem,
+// adicionar manualmente e excluir.
+function openUnrecognizedDetails(entry){
+  if(!entry)return;
+  const csv=entry.csv||{};
+  const title=unrecTitle(entry);
+  const name=csv.name||guessNameFromOcr(entry.text)||"";
+  const setName=csv.setName||"";
+  const number=csv.localId||entry.number||"";
+  const total=csv.setTotal??null;
+  const qty=csv.quantity||1;
+  const cond=csv.condition||"NM";
+  const sourceLabel=entry.source==="manual"?"Leitura manual":entry.source==="csv"?"Importação CSV":"Leitor de cartas";
+  const added=entry.createdAt?new Date(entry.createdAt).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):"—";
+  const reason=csv.reason||"";
+  const rows=[["Nome",name||"—"]];
+  if(setName)rows.push(["Coleção",setDisplayName(setName)]);
+  if(number)rows.push(["Número",total?`${number} / ${total}`:number]);
+  rows.push(["Quantidade",`${qty}x`]);
+  rows.push(["Conservação",conditionLabel(cond)]);
+  rows.push(["Origem",sourceLabel]);
+  rows.push(["Adicionada em",added]);
+  if(reason)rows.push(["Motivo",reason]);
+  const infoHtml=`<div class="detail-block"><h4>Informações da carta</h4><div class="detail-summary">${rows.map(([k,v])=>`<span><strong>${escapeHtml(k)}</strong>${escapeHtml(v)}</span>`).join("")}</div>${entry.text?`<p class="detail-note">Texto lido: ${escapeHtml(entry.text)}</p>`:""}</div>`;
+  const photo=entry.image||"";
+  const hero=photo?`<div class="details-hero"><img src="${escapeAttr(photo)}" alt="${escapeAttr(title)}"><button class="secondary-btn details-zoom-btn" id="unrec-zoom" type="button">Ampliar imagem</button></div>`:`<div class="unrec-sheet-name">${escapeHtml(title)}</div>`;
+  $("dialog-content").innerHTML=`<form method="dialog" class="dialog-top"><span>${escapeHtml(title)}</span><button class="icon-btn" aria-label="Fechar">✕</button></form>
+  ${hero}
+  ${infoHtml}
+  <div class="myp-quote-box"><div class="myp-quote-heading"><strong>Procurar imagem</strong><span>Busca no catálogo</span></div><div class="dialog-fields"><label>Nome<input id="unrec-search-name" value="${escapeAttr(name)}"></label></div><div class="dialog-actions"><button class="primary-btn" id="unrec-search-image" type="button">Procurar imagem</button></div><div id="unrec-image-picker" class="image-picker hidden"></div></div>
+  <div class="dialog-actions details-actions"><button class="secondary-btn" id="unrec-add-manual" type="button">Adicionar manualmente</button><button class="secondary-btn danger-btn" id="unrec-delete" type="button">Excluir</button><button class="primary-btn" id="unrec-close" type="button">Fechar</button></div>`;
+  const dlg=$("card-dialog");
+  dlg.classList.add("details-page");
+  if(dlg.open)dlg.close();
+  dlg.showModal();
+  $("unrec-close").onclick=()=>dlg.close();
+  const zoomBtn=$("unrec-zoom");if(zoomBtn)zoomBtn.onclick=()=>openZoom(entry.image,title);
+  $("unrec-search-image").onclick=()=>showUnrecImagePicker(entry);
+  $("unrec-search-name").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();showUnrecImagePicker(entry)}});
+  $("unrec-add-manual").onclick=()=>{dlg.close();openManualAdd(entry.id)};
+  $("unrec-delete").onclick=()=>{removeUnrecognized(entry.id);dlg.close();showToast("Carta não encontrada excluída.")};
+}
+// v57: procura a imagem da carta não encontrada no catálogo e mostra as
+// impressões para escolher — ao tocar numa, abre a confirmação de adição
+// (a entrada sai da lista ao confirmar, como na busca da Administração).
+async function showUnrecImagePicker(entry){
+  const box=$("unrec-image-picker");if(!box)return;
+  const query=($("unrec-search-name")?.value||"").trim();
+  if(query.length<3){box.classList.remove("hidden");box.innerHTML=`<p class="image-picker-status">Digite ao menos 3 letras do nome.</p>`;return}
+  box.classList.remove("hidden");
+  box.innerHTML=`<p class="image-picker-status">Buscando as impressões disponíveis…</p>`;
+  try{
+    const catalog=await getCatalogCards();
+    const index=buildCsvCatalogIndex(catalog);
+    const nameNorm=normalize(cleanCsvName(query));
+    let entries=index.byName.get(nameNorm)||[];
+    const alias=cardNameAlias(query);
+    if(alias){
+      for(const e of index.byName.get(alias)||[])if(!entries.some(x=>x.id===e.id))entries.push(e);
+    }
+    const num=stripZeros(entry.csv?.localId||entry.number||"");
+    if(num)entries=entries.filter(e=>e.localIds.has(num));
+    if(!entries.length){
+      box.innerHTML=`<p class="image-picker-status">Nenhuma impressão encontrada para esse nome e número. Confira o nome e o número.</p>`;
+      return;
+    }
+    const total=entries.length;
+    const withDet=[];
+    for(const e of entries.slice(0,12)){
+      const det=await fetchBestDetail(e.id);
+      if(!det||!det.image)continue;
+      withDet.push({id:e.id,det});
+    }
+    if(!withDet.length){
+      box.innerHTML=`<p class="image-picker-status">Não foi possível carregar as imagens. Verifique a internet e tente de novo.</p>`;
+      return;
+    }
+    withDet.sort((a,b)=>normalize(setDisplayName(a.det.set?.name||"")).localeCompare(normalize(setDisplayName(b.det.set?.name||"")),"pt-BR"));
+    box.innerHTML=`<p class="image-picker-status">Toque na imagem certa para adicionar à coleção:${total>12?` Mostrando 12 de ${total} impressões — preencha o número para afinar.`:""}</p><div class="image-picker-grid">${withDet.map(({id,det})=>`<button type="button" class="image-picker-option" data-id="${escapeAttr(id)}"><img src="${escapeAttr(det.image+"/high.webp")}" alt="${escapeAttr(det.set?.name||"")}" loading="lazy"><span>${escapeHtml(setDisplayName(det.set?.name||""))}</span><small>${escapeHtml(det.localId||"")}${det.set?.cardCount?.official?` / ${det.set.cardCount.official}`:""}</small></button>`).join("")}</div>`;
+    box.querySelectorAll(".image-picker-option").forEach(btn=>{
+      btn.addEventListener("click",()=>{
+        const chosen=withDet.find(x=>x.id===btn.dataset.id);
+        if(!chosen)return;
+        $("card-dialog").close();
+        openAddDialog(chosen.det,{unrecognizedId:entry.id});
+      });
+    });
+  }catch{
+    box.innerHTML=`<p class="image-picker-status">Não foi possível carregar as imagens. Verifique a internet e tente de novo.</p>`;
+  }
+}
 function openItemDetails(item){
   if(!item)return;
   const token=++detailsFetchToken;
@@ -1459,6 +1551,8 @@ function renderCollection(){
   }
   $("collection-grid").className="";
   $("collection-grid").innerHTML=items.length?renderGroupedCollection(items):`<div class="empty-state"><div class="empty-icon">▧</div><strong>${collection.length?"Nenhum resultado":"Nenhuma carta por enquanto"}</strong><span>${collection.length?"Ajuste a busca ou o filtro.":"Use o leitor para começar seu inventário."}</span></div>`;
+  // v57: a seção de cartas não encontradas só aparece no filtro Padrão.
+  renderUnrecognizedSection();
   if(collection.some(needsBackfill))backfillDetails();
 }
 function setQuantity(key,value){
@@ -1855,6 +1949,10 @@ function maybeAddUnrecognized(text,baseCanvas,numberHint,source){
   lastUnrecognizedAt=now;
   renderUnrecognized();
 }
+// v57: nome registrado de uma carta não encontrada (CSV ou palpite do OCR).
+function unrecTitle(e){
+  return (e.csv&&e.csv.name)||guessNameFromOcr(e.text)||"Nome não lido";
+}
 function removeUnrecognized(id){
   saveUnrecognized(loadUnrecognized().filter(e=>e.id!==id));
   renderUnrecognized();
@@ -1894,6 +1992,54 @@ function renderUnrecognized(){
     item.querySelector("[data-unrec-manual]").addEventListener("click",()=>openManualAdd(id));
     item.querySelector("[data-unrec-delete]").addEventListener("click",()=>removeUnrecognized(id));
   });
+  // v57: a lista mudou — atualiza a seção da Coleção também.
+  renderUnrecognizedSection();
+}
+// v57: seção "Cartas não encontradas" no fim da Coleção (só no filtro
+// Padrão). Espaçamento de 48px no topo, linha contínua de 1px e os tiles
+// no mesmo tamanho das cartas cadastradas, com o nome em texto (não há
+// imagem). Em qualquer outro filtro a seção não aparece.
+function ensureUnrecSection(){
+  let sec=$("unrecognized-section");
+  if(sec)return sec;
+  const grid=$("collection-grid");if(!grid)return null;
+  sec=document.createElement("div");
+  sec.id="unrecognized-section";
+  sec.className="unrec-section hidden";
+  sec.innerHTML=`<div class="unrec-separator"></div><h3 class="unrec-section-title">Cartas não encontradas <span id="unrec-section-count"></span></h3><div class="card-grid" id="unrecognized-grid"></div>`;
+  grid.after(sec);
+  const ugrid=$("unrecognized-grid");
+  ugrid.addEventListener("click",e=>{
+    if(e.target.closest("a,button,input,select"))return;
+    const t=e.target.closest(".unrec-tile");if(!t)return;
+    const entry=loadUnrecognized().find(x=>x.id===t.dataset.uid);
+    if(entry)openUnrecognizedDetails(entry);
+  });
+  ugrid.addEventListener("keydown",e=>{
+    if(e.key!=="Enter"&&e.key!==" ")return;
+    const t=e.target.closest(".unrec-tile");if(!t||e.target.closest("input,select,button,a"))return;
+    e.preventDefault();
+    const entry=loadUnrecognized().find(x=>x.id===t.dataset.uid);
+    if(entry)openUnrecognizedDetails(entry);
+  });
+  return sec;
+}
+function unrecTile(e){
+  const title=unrecTitle(e);
+  const csv=e.csv||{};
+  const numText=csv.localId?formatCardNumber({localId:csv.localId,setTotal:csv.setTotal}):(e.number||"");
+  const setText=csv.setName?setDisplayName(csv.setName):"";
+  return `<article class="card-tile unrec-tile" data-uid="${escapeAttr(e.id)}" tabindex="0" role="button" aria-label="Ver carta não encontrada: ${escapeAttr(title)}"><div class="tile-image tile-unrec"><div class="tile-unrec-name"><strong>${escapeHtml(title)}</strong>${numText?`<span>nº ${escapeHtml(numText)}</span>`:""}${setText?`<span>${escapeHtml(setText)}</span>`:""}</div></div></article>`;
+}
+function renderUnrecognizedSection(){
+  const sec=ensureUnrecSection();if(!sec)return;
+  const mode=$("collection-filter")?.value||"default";
+  const list=loadUnrecognized();
+  const countEl=$("unrec-section-count");
+  if(countEl)countEl.textContent=list.length?`(${list.length})`:"";
+  if(mode!=="default"||!list.length){sec.classList.add("hidden");return}
+  sec.classList.remove("hidden");
+  $("unrecognized-grid").innerHTML=list.map(unrecTile).join("");
 }
 async function searchUnrecognized(entryId,query){
   const entry=loadUnrecognized().find(e=>e.id===entryId);if(!entry)return;
