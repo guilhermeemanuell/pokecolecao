@@ -1062,6 +1062,61 @@ async function refreshCardIdentity(item){
   identityRepairRunning.set(key,p);
   try{return await p}finally{identityRepairRunning.delete(key)}
 }
+// v54: pré-visualização das impressões para o usuário escolher a
+// imagem. Lista as impressões com o mesmo nome (e o mesmo número, quando
+// informado), com a imagem, a coleção em português e o número; tocar numa
+// delas aplica aquela impressão (id, imagem, dados, coleção e número).
+async function showImagePicker(item){
+  const box=$("details-image-picker");
+  if(!box)return;
+  box.classList.remove("hidden");
+  box.innerHTML=`<p class="image-picker-status">Buscando as impressões disponíveis…</p>`;
+  try{
+    const catalog=await getCatalogCards();
+    const index=buildCsvCatalogIndex(catalog);
+    const nameNorm=normalize(cleanCsvName(item.name||""));
+    let entries=index.byName.get(nameNorm)||[];
+    // Com número, mostra só as impressões com esse número.
+    const num=stripZeros(item.localId||"");
+    if(num)entries=entries.filter(e=>e.localIds.has(num));
+    if(!entries.length){
+      box.innerHTML=`<p class="image-picker-status">Nenhuma impressão encontrada para esse nome e número. Confira o nome e o número.</p>`;
+      return;
+    }
+    const total=entries.length;
+    const withDet=[];
+    for(const e of entries.slice(0,12)){
+      const det=await fetchBestDetail(e.id);
+      if(!det||!det.image)continue;
+      withDet.push({id:e.id,det});
+    }
+    if(!withDet.length){
+      box.innerHTML=`<p class="image-picker-status">Não foi possível carregar as imagens. Verifique a internet e tente de novo.</p>`;
+      return;
+    }
+    withDet.sort((a,b)=>normalize(setDisplayName(a.det.set?.name||"")).localeCompare(normalize(setDisplayName(b.det.set?.name||"")),"pt-BR"));
+    box.innerHTML=`<p class="image-picker-status">Toque na imagem certa para aplicar:${total>12?` Mostrando 12 de ${total} impressões — preencha o número para afinar.`:""}</p><div class="image-picker-grid">${withDet.map(({id,det})=>`<button type="button" class="image-picker-option${id===item.id?" is-current":""}" data-id="${escapeAttr(id)}"><img src="${escapeAttr(det.image+"/high.webp")}" alt="${escapeAttr(det.set?.name||"")}" loading="lazy"><span>${escapeHtml(setDisplayName(det.set?.name||""))}</span><small>${escapeHtml(det.localId||"")}${det.set?.cardCount?.official?` / ${det.set.cardCount.official}`:""}</small></button>`).join("")}</div>`;
+    box.querySelectorAll(".image-picker-option").forEach(btn=>{
+      btn.addEventListener("click",()=>{
+        const chosen=withDet.find(x=>x.id===btn.dataset.id);
+        if(!chosen)return;
+        const det=chosen.det;
+        item.id=chosen.id;
+        item.image=det.image+"/high.webp";
+        item.details=extractCardDetails(det);
+        item.setName=det.set?.name||item.setName;
+        item.localId=det.localId||item.localId;
+        const t=det.set?.printedTotal??det.set?.cardCount?.official;
+        if(t!=null)item.setTotal=Number(t);
+        saveCollection();
+        openItemDetails(item);
+        showToast(`Imagem atualizada para ${setDisplayName(det.set?.name||"")}.`);
+      });
+    });
+  }catch{
+    box.innerHTML=`<p class="image-picker-status">Não foi possível carregar as imagens. Verifique a internet e tente de novo.</p>`;
+  }
+}
 function openItemDetails(item){
   if(!item)return;
   const token=++detailsFetchToken;
@@ -1078,7 +1133,7 @@ function openItemDetails(item){
   <div id="details-body">${detailsHtml}</div>
   <div class="detail-block"><h4>Na sua coleção</h4><div class="detail-summary"><span><strong>Idioma</strong>${escapeHtml(langLabel)}</span><span><strong>Conservação</strong>${escapeHtml(conditionLabel(item.condition))}</span><span><strong>Quantidade</strong>${Number(item.quantity)||1}x</span><span><strong>Adicionada em</strong>${escapeHtml(added)}</span></div></div>
   <section class="myp-quote-box hidden" id="details-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Toque em “Buscar cotação” para consultar.</div><button type="button" class="secondary-btn myp-search-btn" id="details-quote-live">Buscar ao vivo no MYP Cards</button><div id="myp-price-results"></div><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
-  <div class="myp-quote-box hidden" id="details-edit-box"><div class="myp-quote-heading"><strong>Editar carta</strong></div><div class="dialog-fields"><label>Nome<input id="details-edit-name" value="${escapeAttr(item.name||"")}"></label><label>Coleção<input id="details-edit-set" value="${escapeAttr(item.setName||"")}"></label><label>Número<input id="details-edit-number" value="${escapeAttr(formatCardNumber(item)||item.localId||"")}"></label><label>Quantidade<input id="details-edit-qty" type="number" min="0" value="${Number(item.quantity)||1}"></label><label>Conservação<select id="details-edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}"${c===(item.condition||"NM")?" selected":""}>${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label><label>Preço manual (R$, opcional — em branco mantém o atual)<input id="details-edit-manual" inputmode="decimal" placeholder="ex.: 12,50"></label></div><div class="dialog-actions"><button class="secondary-btn" id="details-edit-cancel" type="button">Cancelar</button><button class="secondary-btn" id="details-refresh-image" type="button">Atualizar imagem</button><button class="primary-btn" id="details-edit-save" type="button">Salvar alterações</button></div></div>
+  <div class="myp-quote-box hidden" id="details-edit-box"><div class="myp-quote-heading"><strong>Editar carta</strong></div><div class="dialog-fields"><label>Nome<input id="details-edit-name" value="${escapeAttr(item.name||"")}"></label><label>Coleção<input id="details-edit-set" value="${escapeAttr(item.setName||"")}"></label><label>Número<input id="details-edit-number" value="${escapeAttr(formatCardNumber(item)||item.localId||"")}"></label><label>Quantidade<input id="details-edit-qty" type="number" min="0" value="${Number(item.quantity)||1}"></label><label>Conservação<select id="details-edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}"${c===(item.condition||"NM")?" selected":""}>${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label><label>Preço manual (R$, opcional — em branco mantém o atual)<input id="details-edit-manual" inputmode="decimal" placeholder="ex.: 12,50"></label></div><div class="dialog-actions"><button class="secondary-btn" id="details-edit-cancel" type="button">Cancelar</button><button class="secondary-btn" id="details-refresh-image" type="button">Atualizar imagem</button><button class="secondary-btn" id="details-pick-image" type="button">Escolher imagem</button><button class="primary-btn" id="details-edit-save" type="button">Salvar alterações</button></div><div id="details-image-picker" class="image-picker hidden"></div></div>
   <div class="dialog-actions details-actions"><button class="secondary-btn danger-btn" id="details-remove" type="button">Remover carta</button><button class="secondary-btn" id="details-edit" type="button">Editar</button><button class="secondary-btn" id="details-quote" type="button">Buscar cotação</button><button class="primary-btn" id="close-details" type="button">Fechar</button></div>`;
   const dlg=$("card-dialog");
   // v29: no celular a ficha abre como página em tela cheia (ver CSS).
@@ -1119,6 +1174,8 @@ function openItemDetails(item){
     openItemDetails(item);
     showToast(ok?"Imagem e dados atualizados.":"Não encontrei essa carta no catálogo — confira o nome e o número.");
   });
+  // v54: abre o seletor com a pré-visualização das impressões.
+  $("details-pick-image")?.addEventListener("click",()=>{showImagePicker(item)});
   $("details-edit-save").onclick=async()=>{
     const q=Math.floor(Number($("details-edit-qty")?.value));
     if(Number.isFinite(q)&&q>=0){
