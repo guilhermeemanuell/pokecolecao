@@ -698,7 +698,17 @@ function maybeAutoQuoteUnquoted(){
 
 const $ = (id) => document.getElementById(id);
 const money = (value) => value == null || value === "" ? "—" : Number(value).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
-function loadCollection(){try{const list=JSON.parse(localStorage.getItem(DB_KEY)||"[]");if(Array.isArray(list))list.forEach(c=>{if(c&&c.image)c.image=toPtImageUrl(c.image);if(c&&c.name){const pt=ptDisplayName(c.name);if(pt&&pt!==c.name)c.name=pt;else if(c.altName&&normalize(c.altName)!==normalize(c.name)){const typed=cleanCsvName(c.altName);if(typed&&normalize(typed)!==normalize(c.name))c.name=typed}}});return list}catch{return []}}
+// v64: migração da coleção (imagem PT + nome PT) num só lugar. Antes ela
+// só existia dentro do loadCollection() — ou seja, só rodava ao abrir o
+// app. Quando a coleção vinha do GitHub (Baixar do GitHub), os nomes em
+// inglês ficavam na tela até fechar e abrir o app de novo. Agora a mesma
+// migração roda também no applyRemoteSync(), na hora do download.
+function migrateCollectionItems(list){
+  if(!Array.isArray(list))return list;
+  list.forEach(c=>{if(c&&c.image)c.image=toPtImageUrl(c.image);if(c&&c.name){const pt=ptDisplayName(c.name);if(pt&&pt!==c.name)c.name=pt;else if(c.altName&&normalize(c.altName)!==normalize(c.name)){const typed=cleanCsvName(c.altName);if(typed&&normalize(typed)!==normalize(c.name))c.name=typed}}});
+  return list;
+}
+function loadCollection(){try{const list=JSON.parse(localStorage.getItem(DB_KEY)||"[]");return migrateCollectionItems(list)}catch{return []}}
 function saveCollection(){localStorage.setItem(DB_KEY,JSON.stringify(collection));if(!window.__pokesyncApplying){try{localStorage.setItem(LOCAL_DIRTY_KEY,String(Date.now()))}catch{};scheduleAutoSync()}renderAll()}
 function showToast(message){const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2600)}
 function readMypUsage(){try{return JSON.parse(localStorage.getItem(MYP_USAGE_KEY)||"[]").filter(t=>Number.isFinite(t)&&Date.now()-t<MYP_WINDOW_MS)}catch{return []}}
@@ -3006,6 +3016,7 @@ function applyRemoteSync(remoteData,mode,opts={}){
   backupLocalCollection();
   if(mode==="merge")collection=mergeCollections(collection,Array.isArray(remoteData.collection)?remoteData.collection:[]);
   else collection=(Array.isArray(remoteData.collection)?remoteData.collection:[]).map(c=>({...c,quantity:Math.max(1,Number(c.quantity)||1)}));
+  migrateCollectionItems(collection);
   window.__pokesyncApplying=true;
   try{saveCollection()}finally{window.__pokesyncApplying=false}
   saveSyncSnapshot(collection);
