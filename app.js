@@ -483,6 +483,42 @@ async function handleCsvFile(file){
   $("csv-cancel").onclick=()=>$("csv-dialog").close();
   $("csv-confirm").onclick=async()=>{$("csv-dialog").close();await runCsvImport(recognized,unrecognized,rows.length)};
 }
+// v41: cadastro manual de uma carta (poucas cartas, sem CSV) — usa o mesmo
+// reconhecimento do CSV: nome + número (+ coleção e total, quando informados).
+// Se encontrar, abre a ficha de confirmação; se não, guarda a linha em
+// Administração > Cartas não reconhecidas (v40).
+async function manualSearchCard(){
+  const name=($("manual-name").value||"").trim();
+  const setName=($("manual-set").value||"").trim();
+  const numParsed=parseCardNumber($("manual-number").value||"");
+  const status=$("manual-status");
+  const setStatus=t=>{if(status)status.textContent=t||""};
+  if(name.length<3){setStatus("Digite ao menos 3 letras do nome da carta.");return}
+  const row={name:cleanCsvName(name),setName,localId:numParsed.localId,setTotal:numParsed.total,quantity:Math.max(1,Number($("manual-qty").value)||1),condition:$("manual-condition").value,lang:$("manual-lang").value,manualPrice:null};
+  setStatus("Buscando no catálogo…");
+  const btn=$("manual-search");if(btn)btn.disabled=true;
+  try{
+    const catalog=await getCatalogCards();
+    const index=buildCsvCatalogIndex(catalog);
+    const rec=await recognizeCsvRow(row,index);
+    if(!rec){
+      recordCsvUnrecognized([{...row,_reason:csvUnrecognizedReason(row,index)}]);
+      setStatus(`Não encontramos “${name}” no catálogo. A carta foi guardada em Administração → Cartas não reconhecidas — lá dá para buscar de novo ou adicionar à mão.`);
+      return;
+    }
+    const display=rec.entry.names.get(row.lang)||rec.entry.names.get("en")||rec.entry.names.get("pt-br")||row.name;
+    const det=await fetchBestDetail(rec.entry.id);
+    const card=det?{...det,lang:row.lang,displayName:display,numberMatch:rec.numberMatch}:{id:rec.entry.id,name:display,set:{name:row.setName},localId:row.localId,setTotal:row.setTotal};
+    if(card.displayName)card.name=card.displayName;
+    setStatus("");
+    $("manual-name").value="";$("manual-number").value="";
+    openAddDialog(card,{quantity:row.quantity,condition:row.condition});
+  }catch(err){
+    setStatus(err&&err.message?err.message:"Não foi possível buscar no catálogo. Tente de novo com internet.");
+  }finally{
+    if(btn)btn.disabled=false;
+  }
+}
 async function runCsvImport(recognized,unrecognized,totalRows){
   // v40: as linhas não reconhecidas ficam guardadas em Administração >
   // Cartas não reconhecidas, para corrigir depois.
@@ -530,13 +566,22 @@ async function runCsvImport(recognized,unrecognized,totalRows){
   showToast(`CSV importado: ${newCount} novas, ${mergedCount} somadas.`);
   if(pendingLive.length)runCsvLivePrices(pendingLive);
 }
-async function runCsvLivePrices(items){
-  let done=0;
+// v42: só uma busca ao vivo por vez (CSV ou Valorização) — as duas usam o
+// mesmo limite de 10 consultas/min do MYP.
+let liveQuoteRunning=false;
+let liveQuoteStop=false;
+let autoQuoteDismissed=false;
+async function runCsvLivePrices(items,opts={}){
+  if(liveQuoteRunning)return;
+  liveQuoteRunning=true;liveQuoteStop=false;
+  const setStatus=opts.status||csvStatus;
+  let done=0,stopped=false;
   for(const item of items){
+    if(liveQuoteStop){stopped=true;break}
     if(!collection.includes(item))continue;
     if(item.referencePrice!=null&&item.referencePrice!==""&&Number.isFinite(Number(item.referencePrice))){done++;continue}
-    if(!canUseMypRequest()){csvStatus("Limite do MYP atingido — as cartas restantes ficam “Sem cotação” até a próxima janela.");break}
-    csvStatus(`Consultando preço ${done+1}/${items.length}…`);
+    if(!canUseMypRequest()){setStatus("Limite do MYP atingido — as cartas restantes ficam “Sem cotação” até a próxima janela.");break}
+    setStatus(`Consultando preço ${done+1}/${items.length}…`);
     try{
       let products=await fetchMypByName(item.name);
       // v20: o MYP Cards é brasileiro e usa os nomes em português. Se a
@@ -560,9 +605,33 @@ async function runCsvLivePrices(items){
     }catch{/* mantém “Sem cotação”; tente de novo depois */}
     done++;
     if(done<items.length)await new Promise(r=>setTimeout(r,CSV_LIVE_DELAY_MS));
+    if(liveQuoteStop){stopped=true;break}
   }
-  csvStatus("");
-  if(done>=items.length)showToast("Cotação ao vivo do CSV concluída.");
+  liveQuoteRunning=false;
+  if(stopped){setStatus("Busca interrompida — as cartas já cotadas foram salvas.")}
+  else{
+    setStatus("");
+    if(done>=items.length)showToast(opts.doneToast||"Cotação ao vivo do CSV concluída.");
+  }
+  renderValue();
+}
+function valueQuoteStatus(t){const el=$("value-quote-status");if(el)el.textContent=t||""}
+// v42: busca a cotação de todas as cartas sem cotação, com a mesma busca do
+// "Buscar cotação" (MYP por nome e número, 10 consultas/min, ~7 s entre cartas).
+function quoteUnquotedCards(){
+  if(liveQuoteRunning)return;
+  const withPrice=c=>c.referencePrice!==null&&c.referencePrice!==undefined&&c.referencePrice!==""&&Number.isFinite(Number(c.referencePrice));
+  const unquoted=collection.filter(c=>!withPrice(c));
+  if(!unquoted.length){valueQuoteStatus("Todas as cartas já têm cotação.");return}
+  runCsvLivePrices(unquoted,{status:valueQuoteStatus,doneToast:"Cotação das cartas sem cotação concluída."});
+}
+// v42: ao abrir a Valorização, se houver cartas sem cotação e nenhuma busca
+// estiver rodando, a busca começa sozinha (o botão "Parar" desliga isso
+// até a próxima vez que você tocar em "Buscar cotações pendentes").
+function maybeAutoQuoteUnquoted(){
+  if(liveQuoteRunning||autoQuoteDismissed)return;
+  const withPrice=c=>c.referencePrice!==null&&c.referencePrice!==undefined&&c.referencePrice!==""&&Number.isFinite(Number(c.referencePrice));
+  if(collection.some(c=>!withPrice(c)))quoteUnquotedCards();
 }
 
 const $ = (id) => document.getElementById(id);
@@ -604,7 +673,7 @@ function navigate(page){
   // câmera" continua lá e, depois de permitir uma vez, passa a abrir sozinho).
   else if(!cameraStream) startCamera();
   if(page==="collection") renderCollection();
-  if(page==="value") renderValue();
+  if(page==="value"){renderValue();maybeAutoQuoteUnquoted()}
   if(page==="admin") refreshAdminFields();
 }
 document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
@@ -999,6 +1068,14 @@ function renderValue(){
   const topPriceEl=$("value-top-price"),topNameEl=$("value-top-name");
   if(topPriceEl)topPriceEl.textContent=top?money(top.referencePrice):"—";
   if(topNameEl)topNameEl.textContent=top?`${top.name}${top.setName?` · ${top.setName}`:""}`:"Nenhuma carta com cotação";
+  // v42: botão de buscar as cotações pendentes — mostra quantas faltam,
+  // fica desabilitado enquanto a busca roda ou quando não falta nenhuma.
+  const quoteBtn=$("value-quote-all"),stopBtn=$("value-quote-stop");
+  if(quoteBtn){
+    if(liveQuoteRunning){quoteBtn.disabled=true;quoteBtn.textContent="Buscando cotações…"}
+    else{quoteBtn.disabled=!unquoted.length;quoteBtn.textContent=unquoted.length?`Buscar cotações pendentes (${unquoted.length})`:"Todas as cartas têm cotação"}
+  }
+  if(stopBtn)stopBtn.classList.toggle("hidden",!liveQuoteRunning);
   if(!collection.length){
     listEl.innerHTML=`<div class="empty-state"><div class="empty-icon">▧</div><strong>Nenhuma carta por enquanto</strong><span>Leia sua primeira carta para começar a valorização.</span></div>`;
     return;
@@ -1137,6 +1214,10 @@ $("collection-grid").addEventListener("keydown",e=>{
 });
 $("collection-search").addEventListener("input",renderCollection);
 $("collection-filter").addEventListener("change",renderCollection);
+$("manual-search")?.addEventListener("click",manualSearchCard);
+$("value-quote-all")?.addEventListener("click",()=>{autoQuoteDismissed=false;quoteUnquotedCards()});
+$("value-quote-stop")?.addEventListener("click",()=>{autoQuoteDismissed=true;liveQuoteStop=true});
+["manual-name","manual-set","manual-number","manual-qty"].forEach(id=>{$(id)?.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();manualSearchCard()}})});
 // v32: liga a linha de "Valor por carta" à carta registrada na coleção —
 // tocar na linha abre a ficha da carta (em tela cheia no celular).
 function openValueRow(rowEl){

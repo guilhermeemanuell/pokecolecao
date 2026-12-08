@@ -97,6 +97,22 @@
           <span class="sync-banner-actions"><button class="primary-btn sync-banner-download" type="button">Baixar agora</button><button class="text-btn sync-banner-dismiss" type="button">Depois</button></span>
         </div>
         <p class="hint classify-status" id="classify-status" aria-live="polite"></p>
+        <details class="admin-card manual-add-card" id="manual-add-card">
+          <summary><span class="admin-card-title">Adicionar carta manualmente</span></summary>
+          <p class="hint">Para poucas cartas, sem precisar de CSV: digite o nome e o número e o sistema busca no catálogo. O CSV continua sendo o caminho para grandes lotes no computador.</p>
+          <div class="manual-add-form">
+            <label>Nome da carta<input id="manual-name" type="text" placeholder="ex.: Charizard ex" autocomplete="off"></label>
+            <label>Coleção (opcional)<input id="manual-set" type="text" placeholder="ex.: Destined Rivals" autocomplete="off"></label>
+            <label>Número<input id="manual-number" type="text" placeholder="ex.: 057 / 182" autocomplete="off"></label>
+            <label>Quantidade<input id="manual-qty" type="number" min="1" value="1"></label>
+            <label>Conservação<select id="manual-condition"><option value="NM" selected>NM — Praticamente nova</option><option value="LP">LP — Pouco usada</option><option value="MP">MP — Moderadamente usada</option><option value="HP">HP — Muito usada</option><option value="DM">DM — Danificada</option></select></label>
+            <label>Idioma<select id="manual-lang"><option value="pt-br" selected>Português</option><option value="en">Inglês</option></select></label>
+          </div>
+          <div class="admin-actions">
+            <button class="primary-btn" id="manual-search" type="button">Buscar no catálogo</button>
+          </div>
+          <p class="hint" id="manual-status" aria-live="polite"></p>
+        </details>
         <div id="collection-grid">
           <div class="empty-state"><div class="empty-icon">▧</div><strong>Nenhuma carta por enquanto</strong><span>Use o leitor para começar seu inventário.</span></div>
         </div>
@@ -104,6 +120,11 @@
 
       <section class="page" id="page-value">
         <div class="section-heading"><div><h3>Valorização da coleção</h3><p>Acompanhe as cotações registradas para suas cartas.</p></div></div>
+        <div class="value-quote-actions">
+          <button class="primary-btn" id="value-quote-all" type="button">Buscar cotações pendentes</button>
+          <button class="secondary-btn hidden" id="value-quote-stop" type="button">Parar</button>
+          <span class="hint" id="value-quote-status" aria-live="polite"></span>
+        </div>
         <div class="stats-grid value-summary">
           <article class="stat-card featured">
             <div class="stat-label">Valor total estimado</div>

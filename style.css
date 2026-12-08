@@ -524,3 +524,12 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 .stat-row{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#f7f8fa;border:1px solid #e3e6ea;border-radius:12px;padding:12px 14px;font-size:14px}
 .stat-row-label{display:flex;align-items:center;gap:8px;color:#111827}
 .stat-row-value{font-weight:800;color:#111827}
+
+/* v41: cadastro manual na página da coleção. */
+.manual-add-card{margin-bottom:16px}
+.manual-add-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.manual-add-form label{font-size:11px;color:#4b5563;display:grid;gap:5px}
+
+/* v42: busca de cotações pendentes na Valorização. */
+.value-quote-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.value-quote-actions .hint{flex:1;min-width:180px}
