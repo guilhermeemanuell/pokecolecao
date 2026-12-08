@@ -1209,11 +1209,15 @@ function renderValue(){
     listEl.innerHTML=`<div class="empty-state"><div class="empty-icon">▧</div><strong>Nenhuma carta por enquanto</strong><span>Leia sua primeira carta para começar a valorização.</span></div>`;
     return;
   }
-  const rows=[...collection].sort((a,b)=>(Number(b.referencePrice)||0)-(Number(a.referencePrice)||0));
+  // v52: a lista é ordenada pelo valor UNITÁRIO (da carta mais cara para
+  // a mais barata); cartas com o mesmo valor ficam em ordem alfabética
+  // (nome A→Z). Sem cotação conta como 0, fica no fim, e entre elas
+  // também vale a ordem alfabética.
+  const rows=[...collection].sort((a,b)=>((Number(b.referencePrice)||0)-(Number(a.referencePrice)||0))||nameCompare(a.name,b.name));
   listEl.innerHTML=rows.map(c=>{
     const q=Number(c.quantity)||1;
     const priced=withPrice(c);
-    return `<div class="value-row" data-key="${escapeAttr(itemKey(c))}" tabindex="0" role="button" aria-label="Ver detalhes de ${escapeAttr(c.name)}">${c.image?`<img class="value-row-thumb" src="${escapeAttr(c.image)}" alt="" loading="lazy">`:`<span class="value-row-thumb value-row-noimg">▧</span>`}<div class="value-row-main"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.setName||"")} · ${escapeHtml(formatCardNumber(c)||"")} · ${q}x</span></div><div class="value-row-price"><b>${priced?money(Number(c.referencePrice)*q):"—"}</b></div></div>`;
+    return `<div class="value-row" data-key="${escapeAttr(itemKey(c))}" tabindex="0" role="button" aria-label="Ver detalhes de ${escapeAttr(c.name)}">${c.image?`<img class="value-row-thumb" src="${escapeAttr(c.image)}" alt="" loading="lazy">`:`<span class="value-row-thumb value-row-noimg">▧</span>`}<div class="value-row-main"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.setName||"")} · ${escapeHtml(formatCardNumber(c)||"")} · ${q}x</span></div><div class="value-row-price"><b>${priced?money(Number(c.referencePrice)):"—"}</b></div></div>`;
   }).join("")+`<p class="hint">Cartas sem cotação: ${unquoted.length.toLocaleString("pt-BR")} diferentes (${unquotedUnits.toLocaleString("pt-BR")} unidades) não entram no total.</p>`;
 }
 // v26: filtros de raridade. A chave é a raridade do TCGdex normalizada
@@ -1241,6 +1245,40 @@ function rarityKey(c){
 // menos uma carta cadastrada que se encaixa nele; quando a última carta
 // daquele filtro sai da coleção, a opção some. Se o filtro selecionado
 // deixar de existir, volta para "Padrão".
+// v51: nome da coleção em português para o filtro. Nomes oficiais
+// brasileiros (Copag/Pokémon Estampas Ilustradas), conferidos na
+// Bulbapedia e no site oficial. Só muda o rótulo exibido — o nome
+// guardado na carta e o valor do filtro continuam o original. Coleção
+// fora da tabela aparece com o nome guardado.
+const SET_PT={
+  "Scarlet & Violet":"Escarlate e Violeta",
+  "Paldea Evolved":"Evoluções em Paldea",
+  "Obsidian Flames":"Obsidiana em Chamas",
+  "Paradox Rift":"Fenda Paradoxal",
+  "Paldean Fates":"Destinos de Paldea",
+  "Temporal Forces":"Forças Temporais",
+  "Twilight Masquerade":"Máscaras do Crepúsculo",
+  "Shrouded Fable":"Fábulas Nebulosas",
+  "Stellar Crown":"Coroa Estelar",
+  "Surging Sparks":"Fagulhas Impetuosas",
+  "Prismatic Evolutions":"Evoluções Prismáticas",
+  "Journey Together":"Amigos de Jornada",
+  "Destined Rivals":"Rivais Predestinados",
+  "Black Bolt":"Raio Preto",
+  "White Flare":"Fogo Branco",
+  "Mega Evolution":"Megaevolução",
+  "Phantasmal Flames":"Fogo Fantasmagórico",
+  "Ascended Heroes":"Heróis Excelsos",
+  "Base Set":"Coleção Básica",
+  "Jungle":"Selva",
+  "Fossil":"Fóssil",
+  "Evolutions":"Evoluções",
+  "Celebrations":"Celebrações",
+  "Crown Zenith":"Realeza Absoluta",
+  "Lost Origin":"Origem Perdida",
+  "Evolving Skies":"Céus em Evolução"
+};
+function setDisplayName(stored){return SET_PT[stored]||stored}
 function renderCollectionFilter(){
   const sel=$("collection-filter");if(!sel)return;
   const prev=sel.value||"default";
@@ -1250,7 +1288,8 @@ function renderCollectionFilter(){
   const hasFavorite=collection.some(c=>c.favorite);
   // v50: "Cartas repetidas" — só aparece quando há carta com 2+ unidades.
   const hasDuplicates=collection.some(c=>(Number(c.quantity)||1)>=2);
-  const setNames=[...new Set(collection.map(c=>(c.setName||"").trim()).filter(Boolean))].sort((a,b)=>nameCompare(a,b));
+  // v51: as coleções são ordenadas e exibidas pelo nome em português.
+  const setNames=[...new Set(collection.map(c=>(c.setName||"").trim()).filter(Boolean))].sort((a,b)=>nameCompare(setDisplayName(a),setDisplayName(b)));
   for(const c of collection){
     const k=classifyCard(c);
     if(k&&k.kind==="pokemon"){
@@ -1275,7 +1314,7 @@ function renderCollectionFilter(){
     ...TYPE_GROUPS.map(g=>[g.key,g.label]),
     ["basic","Básicos"],["stage1","Estágio 1"],["stage2","Estágio 2"],["special","Mecânicas Especiais"],
     ...RARITY_FILTERS,
-    ...setNames.map(n=>[`set:${n}`,n])];
+    ...setNames.map(n=>[`set:${n}`,setDisplayName(n)])];
   const avail=defs.filter(([v])=>v==="default"||v==="favorites"||v==="duplicates"||v.startsWith("set:")||hasType[v]||hasSub[v]||hasRarity[v]);
   sel.innerHTML=avail.map(([v,l])=>`<option value="${escapeAttr(v)}">${escapeHtml(l)}</option>`).join("");
   sel.value=avail.some(([v])=>v===prev)?prev:"default";
@@ -1326,7 +1365,10 @@ function renderCollection(){
     // continua como o renderStats() define ("N cartas na sua coleção").
     const sel=$("collection-filter");
     const label=sel&&sel.selectedIndex>=0?sel.options[sel.selectedIndex].textContent:mode;
-    const count=collection.filter(match).reduce((n,c)=>n+(Number(c.quantity)||1),0);
+    const matched=collection.filter(match);
+    // v51: no filtro de repetidas, o contador é de cartas DIFERENTES
+    // repetidas (ex.: uma 2x e outra 3x = 2 cartas repetidas, não 5).
+    const count=mode==="duplicates"?matched.length:matched.reduce((n,c)=>n+(Number(c.quantity)||1),0);
     $("collection-subtitle").textContent=`${label} — ${count} ${count===1?"carta":"cartas"}`;
   }
   $("collection-grid").className="";
