@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - collection.json
+      - data/collection.json
 
 permissions:
   contents: write
@@ -33,13 +33,13 @@ jobs:
           # O segredo MYP_API_TOKEN é opcional: se não existir, o robô roda
           # sem token (limite de 10/min). Nunca aparece no log.
           MYP_API_TOKEN: ${{ secrets.MYP_API_TOKEN }}
-        run: node update-prices.mjs
+        run: node scripts/update-prices.mjs
 
       - name: Publicar prices.json atualizado
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add prices.json
+          git add data/prices.json
           if git diff --cached --quiet; then
             echo "prices.json sem mudanças."
           else

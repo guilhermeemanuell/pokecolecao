@@ -7,9 +7,9 @@
   <meta name="description" content="Organize sua coleção Pokémon TCG.">
   <title>PokéColeção</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="favicon.ico" sizes="any">
-  <link rel="apple-touch-icon" href="icon-76x76.png">
-  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="icons/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="icons/icon-76x76.png">
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <div class="app-shell">
@@ -243,7 +243,7 @@
             <p class="hint">Importe suas cartas de um arquivo CSV ou exporte a coleção para atualizar os preços pelo GitHub Actions.</p>
             <div class="collection-actions" role="group" aria-label="Ações da coleção">
               <button class="secondary-btn" id="import-csv" type="button">Importar CSV</button>
-              <a class="secondary-btn csv-model-link" href="modelo-importacao.csv" download="modelo-importacao.csv">Baixar modelo CSV</a>
+              <a class="secondary-btn csv-model-link" href="data/modelo-importacao.csv" download="modelo-importacao.csv">Baixar modelo CSV</a>
               <button class="secondary-btn" id="export-collection" type="button">Exportar coleção (collection.json)</button>
               <input type="file" id="csv-import-file" accept=".csv,text/csv,text/plain" hidden>
             </div>
@@ -287,7 +287,7 @@
     <div id="csv-dialog-content"></div>
   </dialog>
   <div id="toast" class="toast" role="status"></div>
-  <script src="version.js"></script>
-  <script src="app.js"></script>
+  <script src="js/version.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>

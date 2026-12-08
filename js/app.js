@@ -97,7 +97,7 @@ async function loadGhPrices(){
   if(ghPricesPromise)return ghPricesPromise;
   ghPricesPromise=(async()=>{
     try{
-      const r=await fetch("./prices.json",{cache:"no-store"});
+      const r=await fetch("./data/prices.json",{cache:"no-store"});
       if(!r.ok)throw new Error("prices.json indisponível");
       const data=await r.json();
       const list=Array.isArray(data?.prices)?data.prices:[];
@@ -2735,7 +2735,7 @@ let updateBannerVersion=null;
 let updateDismissedVersion=null;
 async function fetchPublishedCacheName(){
   // Lê version.js publicado (sem cache) e monta o nome do cache como o sw.js faz.
-  const r=await fetch("./version.js",{cache:"no-store"});
+  const r=await fetch("./js/version.js",{cache:"no-store"});
   if(!r.ok)throw new Error("HTTP "+r.status);
   const text=await r.text();
   const m=text.match(/APP_VERSION\s*=\s*"([^"]+)"/);
@@ -2805,7 +2805,7 @@ function renderAppVersion(){
 // arquivos novos mesmo que o sw novo ainda não tenha assumido) e espera
 // até 15 s pelo novo controlador antes de recarregar.
 async function refreshShellHttpCache(){
-  const files=["./sw.js","./version.js","./index.html","./app.js","./style.css"];
+  const files=["./sw.js","./js/version.js","./index.html","./js/app.js","./css/style.css"];
   await Promise.allSettled(files.map(u=>fetch(u,{cache:"reload"})));
 }
 // v35: pede ao navegador para buscar o service worker novo agora. Sem isso,

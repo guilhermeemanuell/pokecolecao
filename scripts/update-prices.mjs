@@ -15,12 +15,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const COLLECTION_PATH = path.join(__dirname, "collection.json");
-const PRICES_PATH = path.join(__dirname, "prices.json");
+const COLLECTION_PATH = path.join(__dirname, "..", "data", "collection.json");
+const PRICES_PATH = path.join(__dirname, "..", "data", "prices.json");
 // Opcional: arquivo de sincronização do app, se estiver neste repositório.
 // Assim as cartas novas (e seus preços manuais) entram no robô sem exportar
 // o collection.json à mão. Se o arquivo não existir, é ignorado.
-const SYNC_PATH = path.join(__dirname, process.env.SYNC_FILE || "pokecolecao-sync.json");
+const SYNC_PATH = path.join(__dirname, "..", process.env.SYNC_FILE || "pokecolecao-sync.json");
 const MYP_API = "https://mypcards.com/api/v1";
 const TOKEN = (process.env.MYP_API_TOKEN || "").trim();
 const HAS_TOKEN = TOKEN.length > 0;
@@ -135,7 +135,7 @@ async function main() {
     collection = JSON.parse(await readFile(COLLECTION_PATH, "utf8"));
   } catch (err) {
     console.error(`ERRO: não foi possível ler collection.json: ${err.message}`);
-    console.error("Coloque o collection.json exportado pelo PWA na raiz do repositório.");
+    console.error("Coloque o collection.json exportado pelo PWA na pasta data/ do repositório.");
     process.exit(1);
   }
   if (!Array.isArray(collection) || !collection.length) {

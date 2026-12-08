@@ -14,9 +14,9 @@
 // PWA não o lê em runtime — ele é só a entrada do robô de preços no
 // repositório. A lista de arquivos do shell é a mesma da v27 (ícones novos
 // da Pokébola, sem icon.svg).
-importScripts("./version.js");
+importScripts("./js/version.js");
 const CACHE_NAME=`pokecolecao-shell-${APP_VERSION}`;
-const APP_SHELL=["./","./index.html","./style.css","./version.js","./app.js","./manifest.webmanifest","./favicon.ico","./icon-76x76.png","./icon-192x192.png","./icon-512x512.png","./prices.json","./modelo-importacao.csv"];
+const APP_SHELL=["./","./index.html","./css/style.css","./js/version.js","./js/app.js","./manifest.webmanifest","./icons/favicon.ico","./icons/icon-76x76.png","./icons/icon-192x192.png","./icons/icon-512x512.png","./data/prices.json","./data/modelo-importacao.csv"];
 // v46: cache.add e fetch respeitavam o cache HTTP (o GitHub Pages serve
 // os arquivos com max-age=600), então o "network-first" devolvia os
 // arquivos antigos e o botão de atualizar nunca funcionava de verdade.
