@@ -504,7 +504,7 @@ async function handleCsvFile(file){
     csvStatus(`Reconhecendo ${i+1}/${rows.length}…`);
     const rec=await recognizeCsvRow(rows[i],index);
     if(!rec){unrecognized.push({...rows[i],_reason:csvUnrecognizedReason(rows[i],index)});continue}
-    const display=rec.entry.names.get(rows[i].lang)||rec.entry.names.get("en")||rec.entry.names.get("pt-br")||rows[i].name;
+    const display=ptDisplayName(rec.entry.names.get(rows[i].lang)||cleanCsvName(rows[i].name)||rec.entry.names.get("en")||rec.entry.names.get("pt-br"));
     recognized.push({row:rows[i],entry:rec.entry,displayName:display,numberMatch:rec.numberMatch,setMismatch:rec.setMismatch,ambiguous:rec.ambiguous,totalMatch:rec.totalMatch,numberFallback:!!rec.numberFallback});
   }
   csvStatus("");
@@ -548,7 +548,7 @@ async function manualSearchCard(){
       setStatus(`Não encontramos “${name}” no catálogo. A carta foi guardada em Coleção → Cartas não encontradas (no fim da visualização Padrão) — lá dá para procurar a imagem ou adicionar à mão.`);
       return;
     }
-    const display=rec.entry.names.get(row.lang)||rec.entry.names.get("en")||rec.entry.names.get("pt-br")||row.name;
+    const display=ptDisplayName(rec.entry.names.get(row.lang)||cleanCsvName(row.name)||rec.entry.names.get("en")||rec.entry.names.get("pt-br"));
     const det=await fetchBestDetail(rec.entry.id);
     const card=det?{...det,lang:row.lang,displayName:display,numberMatch:rec.numberMatch}:{id:rec.entry.id,name:display,set:{name:row.setName},localId:row.localId,setTotal:row.setTotal};
     if(card.displayName)card.name=card.displayName;
@@ -678,7 +678,7 @@ function maybeAutoQuoteUnquoted(){
 
 const $ = (id) => document.getElementById(id);
 const money = (value) => value == null || value === "" ? "—" : Number(value).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
-function loadCollection(){try{const list=JSON.parse(localStorage.getItem(DB_KEY)||"[]");if(Array.isArray(list))list.forEach(c=>{if(c&&c.image)c.image=toPtImageUrl(c.image)});return list}catch{return []}}
+function loadCollection(){try{const list=JSON.parse(localStorage.getItem(DB_KEY)||"[]");if(Array.isArray(list))list.forEach(c=>{if(c&&c.image)c.image=toPtImageUrl(c.image);if(c&&c.name){const pt=ptDisplayName(c.name);if(pt&&pt!==c.name)c.name=pt;else if(c.altName&&normalize(c.altName)!==normalize(c.name)){const typed=cleanCsvName(c.altName);if(typed&&normalize(typed)!==normalize(c.name))c.name=typed}}});return list}catch{return []}}
 function saveCollection(){localStorage.setItem(DB_KEY,JSON.stringify(collection));if(!window.__pokesyncApplying){try{localStorage.setItem(LOCAL_DIRTY_KEY,String(Date.now()))}catch{};scheduleAutoSync()}renderAll()}
 function showToast(message){const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2600)}
 function readMypUsage(){try{return JSON.parse(localStorage.getItem(MYP_USAGE_KEY)||"[]").filter(t=>Number.isFinite(t)&&Date.now()-t<MYP_WINDOW_MS)}catch{return []}}
@@ -2364,7 +2364,8 @@ function levenshtein(a,b){
 // cartas, então o reconhecimento precisa traduzir a forma PT<->EN.
 // Os nomes aqui já estão normalizados (sem acentos, minúsculos).
 const TRAINER_PT_EN={
- "equipe rocket":"team rocket","misty":"misty","sabrina":"sabrina","brock":"brock","erika":"erika","giovanni":"giovanni","koga":"koga","blaine":"blaine","lt surge":"lt surge","tenente surge":"lt surge","janine":"janine","lance":"lance","bruno":"bruno","lorelei":"lorelei","agatha":"agatha","will":"will","karen":"karen","falkner":"falkner","bugsy":"bugsy","whitney":"whitney","morty":"morty","chuck":"chuck","jasmine":"jasmine","pryce":"pryce","clair":"clair","roxanne":"roxanne","brawly":"brawly","wattson":"wattson","flannery":"flannery","norman":"norman","winona":"winona","tate":"tate","liza":"liza","wallace":"wallace","sidney":"sidney","phoebe":"phoebe","glacia":"glacia","drake":"drake","steven":"steven"
+ "equipe rocket":"team rocket","misty":"misty","sabrina":"sabrina","brock":"brock","erika":"erika","giovanni":"giovanni","koga":"koga","blaine":"blaine","lt surge":"lt surge","tenente surge":"lt surge","janine":"janine","lance":"lance","bruno":"bruno","lorelei":"lorelei","agatha":"agatha","will":"will","karen":"karen","falkner":"falkner","bugsy":"bugsy","whitney":"whitney","morty":"morty","chuck":"chuck","jasmine":"jasmine","pryce":"pryce","clair":"clair","roxanne":"roxanne","brawly":"brawly","wattson":"wattson","flannery":"flannery","norman":"norman","winona":"winona","tate":"tate","liza":"liza","wallace":"wallace","sidney":"sidney","phoebe":"phoebe","glacia":"glacia","drake":"drake","steven":"steven",
+ "cintia":"cynthia","ethan":"ethan","arven":"arven","marnie":"marnie","n":"n","noemia":"nemona","tarsila":"lacey","lauro":"larry","urzy":"briar"
 };
 // Devolve as variantes de um nome normalizado (PT e EN), sem duplicatas,
 // incluindo o próprio nome. Ex.: "houndour da equipe rocket" ->
@@ -2392,6 +2393,56 @@ function trainerNameVariants(name){
     push(`${poke} ${trainerEn}`);
   }
   return out;
+}
+// v62: converte o nome em inglês do catálogo para o nome em português
+// exibido na coleção. O catálogo (TCGdex) só tem o nome em inglês, e o
+// displayName preferia o inglês ao nome digitado — a carta ficava com o
+// nome em inglês na coleção e na ordem alfabética errada (ex.: "Cynthia's
+// Roselia" em vez de "Roselia da Cíntia", que ordena em C e não em R).
+// Cobre os padrões que o catálogo EN não traduz: Pokémon de treinador
+// ("Cynthia's Roselia" -> "Roselia da Cíntia"), variantes regionais
+// ("Galarian Stunfisk" -> "Stunfisk de Galar") e os apelidos específicos
+// (a tabela ao contrário de CARD_NAME_PT_EN, com o nome PT escrito certo).
+// Nomes iguais nos dois idiomas (Pikachu, Charizard) voltam intactos.
+const CARD_EN_PT={
+ "full metal lab":"Laboratório Metálico","haban berry":"Fruta Meraçá","bug catching set":"Kit Caça-inseto","explorer s guidance":"Liderança do Explorador","nemona":"Noêmia","professor s research":"Pesquisa de Professores","larry s skill":"Talento do Lauro","lacey":"Tarsila","black belt s training":"Treino de Faixa Preta","glass trumpet":"Trompete de Vidro","briar":"Urzy","scream tail":"Cauda Brado","alolan geodude":"Geodude de Alola","alolan golem":"Golem de Alola","great tusk":"Presa Grande","galarian stunfisk":"Stunfisk de Galar",
+ "fan rotom":"Rotom Ventilador","heat rotom":"Rotom Calor","wash rotom":"Rotom Lavagem","frost rotom":"Rotom Gelo","mow rotom":"Rotom Corte"
+};
+// Nome do treinador em PT (escrito certo, com acento) + preposição.
+// A chave é o nome em inglês normalizado, como sai de normalize().
+const TRAINER_EN_PT={
+ "team rocket":{pt:"Equipe Rocket",prep:"da"},"misty":{pt:"Misty",prep:"da"},"sabrina":{pt:"Sabrina",prep:"da"},"brock":{pt:"Brock",prep:"do"},"erika":{pt:"Erika",prep:"da"},"giovanni":{pt:"Giovanni",prep:"do"},"koga":{pt:"Koga",prep:"do"},"blaine":{pt:"Blaine",prep:"do"},"lt surge":{pt:"Tenente Surge",prep:"do"},"janine":{pt:"Janine",prep:"da"},"lance":{pt:"Lance",prep:"do"},"bruno":{pt:"Bruno",prep:"do"},"lorelei":{pt:"Lorelei",prep:"da"},"agatha":{pt:"Agatha",prep:"da"},"will":{pt:"Will",prep:"do"},"karen":{pt:"Karen",prep:"da"},"falkner":{pt:"Falkner",prep:"do"},"bugsy":{pt:"Bugsy",prep:"do"},"whitney":{pt:"Whitney",prep:"da"},"morty":{pt:"Morty",prep:"do"},"chuck":{pt:"Chuck",prep:"do"},"jasmine":{pt:"Jasmine",prep:"da"},"pryce":{pt:"Pryce",prep:"do"},"clair":{pt:"Clair",prep:"da"},"roxanne":{pt:"Roxanne",prep:"da"},"brawly":{pt:"Brawly",prep:"do"},"wattson":{pt:"Wattson",prep:"do"},"flannery":{pt:"Flannery",prep:"da"},"norman":{pt:"Norman",prep:"do"},"winona":{pt:"Winona",prep:"da"},"tate":{pt:"Tate",prep:"do"},"liza":{pt:"Liza",prep:"da"},"wallace":{pt:"Wallace",prep:"do"},"sidney":{pt:"Sidney",prep:"do"},"phoebe":{pt:"Phoebe",prep:"da"},"glacia":{pt:"Glacia",prep:"da"},"drake":{pt:"Drake",prep:"do"},"steven":{pt:"Steven",prep:"do"},
+ "cynthia":{pt:"Cíntia",prep:"da"},"ethan":{pt:"Ethan",prep:"do"},"arven":{pt:"Arven",prep:"do"},"marnie":{pt:"Marnie",prep:"da"},"n":{pt:"N",prep:"do"},"nemona":{pt:"Noêmia",prep:"da"},"lacey":{pt:"Tarsila",prep:"da"},"larry":{pt:"Lauro",prep:"do"},"briar":{pt:"Urzy",prep:"da"}
+};
+const REGION_EN_PT={galarian:"Galar",alolan:"Alola",hisuian:"Hisui",paldean:"Paldea"};
+function ptDisplayName(enName){
+  const name=String(enName||"").trim();
+  if(!name)return name;
+  const norm=normalize(name);
+  // 1) apelido específico (nome exato)
+  const alias=CARD_EN_PT[norm];
+  if(alias)return alias;
+  // 2) Pokémon de treinador: "Cynthia's Roselia" -> "Roselia da Cíntia".
+  // Casa no nome normalizado ("cynthia s roselia") e tira o nome do
+  // Pokémon do nome original, para manter a capitalização ("Roselia").
+  let m=norm.match(/^(.+?) s (.+)$/);
+  if(m){
+    const trainer=TRAINER_EN_PT[m[1].trim()];
+    if(trainer){
+      const orig=name.match(/^(.*?)['\u2019]s\s+(.+)$/i);
+      const poke=orig?orig[2].trim():m[2].trim();
+      return `${poke} ${trainer.prep} ${trainer.pt}`;
+    }
+  }
+  // 3) variante regional: "Galarian Stunfisk" -> "Stunfisk de Galar".
+  m=norm.match(/^(galarian|alolan|hisuian|paldean) (.+)$/);
+  if(m){
+    const region=REGION_EN_PT[m[1]];
+    const orig=name.match(/^(?:Galarian|Alolan|Hisuian|Paldean)\s+(.+)$/i);
+    const poke=orig?orig[1].trim():m[2].trim();
+    return `${poke} de ${region}`;
+  }
+  return name;
 }
 // v56: nomes de cartas que mudam entre PT e EN (a tradução brasileira
 // não é literal). Ex.: "Laboratório Metálico" (PT) é "Full Metal Lab"
@@ -2421,7 +2472,8 @@ const CARD_NAME_PT_EN={
   "geodude de alola":"Alolan Geodude",
   "golem de alola":"Alolan Golem",
   "presa grande":"Great Tusk",
-  "stunfisk de galar":"Galarian Stunfisk"
+  "stunfisk de galar":"Galarian Stunfisk",
+ "rotom ventilador":"Fan Rotom","rotom calor":"Heat Rotom","rotom lavagem":"Wash Rotom","rotom gelo":"Frost Rotom","rotom corte":"Mow Rotom"
 };
 function cardNameAlias(nameNorm){
   const n=normalize(nameNorm);
