@@ -562,3 +562,71 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 .tile-unrec-name span{font-size:11px;color:#6b7280}
 /* v57: ficha da carta não encontrada — nome grande quando não há foto. */
 .unrec-sheet-name{font-size:18px;font-weight:750;color:#111827;text-align:center;padding:18px 12px}
+
+/* v66: efeito holo (foil / reverse) — código trazido pelo usuário, adaptado
+   para o tile (.tile-image) e para a ficha (.details-hero-img), substituindo
+   o efeito da v65.
+   - ::before: faixas de arco-íris (a luz segue o ponteiro no computador).
+   - ::after: reflexo de luz + brilhinhos.
+   - .borda-holo: arco-íris só na borda da carta.
+   - O recorte (--recorte / --anel) é calculado no JS (recortarHolo) a partir
+     do tamanho real da carta: no foil o arco-íris cobre a borda e a arte;
+     no reverse cobre a moldura, não a arte. */
+.tile-image.tile-foil, .tile-image.tile-reverse,
+.details-hero-img.tile-foil, .details-hero-img.tile-reverse{
+  --x: 50%; --y: 50%;
+  --rx: 0deg; --ry: 0deg;
+  --art-top: 11%; --art-right: 8%; --art-bottom: 53%; --art-left: 8%;
+  --borda: 8px; --raio: 12px;
+  position: relative; isolation: isolate;
+  transform: perspective(700px) rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform .15s ease-out;
+}
+.tile-image.tile-foil::before, .tile-image.tile-reverse::before,
+.details-hero-img.tile-foil::before, .details-hero-img.tile-reverse::before,
+.tile-image.tile-foil::after, .tile-image.tile-reverse::after,
+.details-hero-img.tile-foil::after, .details-hero-img.tile-reverse::after{
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  clip-path: var(--recorte);
+}
+.tile-image.tile-foil::before, .tile-image.tile-reverse::before,
+.details-hero-img.tile-foil::before, .details-hero-img.tile-reverse::before{
+  background: repeating-linear-gradient(115deg,
+    #ff5e7e 0%, #ffd45e 6%, #6dff9c 12%, #5ee7ff 18%, #a77bff 24%, #ff5e7e 30%);
+  background-size: 250% 250%;
+  background-position: var(--x) var(--y);
+  mix-blend-mode: screen;
+  opacity: .4;
+  z-index: 2;
+}
+.tile-image.tile-foil::after, .tile-image.tile-reverse::after,
+.details-hero-img.tile-foil::after, .details-hero-img.tile-reverse::after{
+  background:
+    radial-gradient(circle at var(--x) var(--y), #fff9 0%, #fff2 25%, #0006 80%),
+    radial-gradient(circle, #fff 0 1px, transparent 1.5px) 0 0 / 17px 19px,
+    radial-gradient(circle, #fff 0 1px, transparent 1.5px) 7px 11px / 23px 29px;
+  mix-blend-mode: overlay;
+  opacity: .8;
+  z-index: 3;
+}
+.tile-image .borda-holo, .details-hero-img .borda-holo{
+  position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  background: repeating-linear-gradient(115deg,
+    #ff8fa6, #ffe08a 20px, #9dffbd 40px, #8fefff 60px, #c4a6ff 80px, #ff8fa6 100px);
+  background-position: var(--x) var(--y);
+  background-size: 200% 200%;
+  mix-blend-mode: multiply;
+  clip-path: var(--anel);
+}
+/* Selo do acabamento no canto superior direito do tile (a estrela de
+   favorita fica no esquerdo e a quantidade no inferior direito). */
+.tile-finish-badge{position:absolute;top:6px;right:6px;z-index:4;font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:3px 7px;border-radius:999px;pointer-events:none;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.tile-finish-badge.is-foil{background:linear-gradient(115deg,#f0abfc,#fde68a,#86efac,#93c5fd,#c4b5fd);color:#1e1b4b}
+.tile-finish-badge.is-reverse{background:linear-gradient(115deg,#e2e8f0,#f8fafc,#cbd5e1);color:#334155}
+/* Os selos de quantidade e favorita ficam acima do brilho do foil. */
+.tile-qty-badge,.tile-fav-badge{z-index:4}
+/* Ficha da carta: a imagem grande usa o mesmo efeito, dentro de um
+   invólucro do tamanho da imagem (o ::after não funciona direto no <img>). */
+.details-hero-img{position:relative;display:block;width:min(300px,85%);line-height:0}
+.details-hero .details-hero-img img{width:100%;max-height:420px;object-fit:contain}
+.details-hero-img .tile-finish-badge{top:8px;right:8px;font-size:11px}

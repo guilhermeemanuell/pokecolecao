@@ -270,7 +270,7 @@ function parseCsvText(text){
   if(field!==""||row.length){row.push(field);rows.push(row)}
   return rows.filter(r=>r.some(v=>String(v||"").trim()!==""));
 }
-const CSV_HEADER_MAP={nome:"name",name:"name",carta:"name",card:"name",cardname:"name",nomedacarta:"name",pokemon:"name",cartapokemon:"name",nomedocard:"name",namecard:"name",colecao:"setName",set:"setName",setname:"setName",expansao:"setName",expansion:"setName",expansionname:"setName",nomedaexpansao:"setName",edicao:"setName",edition:"setName",serie:"setName",numero:"localId",number:"localId",localid:"localId",numerodacarta:"localId",no:"localId",n:"localId",num:"localId",quantidade:"quantity",quantity:"quantity",qty:"quantity",qtd:"quantity",condicao:"condition",condition:"condition",estado:"condition",idioma:"lang",language:"lang",lang:"lang",preco:"manualPrice",precomanual:"manualPrice",price:"manualPrice",valor:"manualPrice"};
+const CSV_HEADER_MAP={nome:"name",name:"name",carta:"name",card:"name",cardname:"name",nomedacarta:"name",pokemon:"name",cartapokemon:"name",nomedocard:"name",namecard:"name",colecao:"setName",set:"setName",setname:"setName",expansao:"setName",expansion:"setName",expansionname:"setName",nomedaexpansao:"setName",edicao:"setName",edition:"setName",serie:"setName",numero:"localId",number:"localId",localid:"localId",numerodacarta:"localId",no:"localId",n:"localId",num:"localId",quantidade:"quantity",quantity:"quantity",qty:"quantity",qtd:"quantity",condicao:"condition",condition:"condition",estado:"condition",idioma:"lang",language:"lang",lang:"lang",preco:"manualPrice",precomanual:"manualPrice",price:"manualPrice",valor:"manualPrice",acabamento:"finish",finish:"finish",foil:"finish",holo:"finish"};
 // v18: limpeza do nome da carta vindo do CSV, antes do reconhecimento.
 // Remove parênteses no final ("Golduck (SV03.5)", "Mienshao (White
 // Flare)"), sufixos comuns separados por " - " (" - Reverse Holo",
@@ -319,7 +319,7 @@ function parseCsvRows(text){
     const q=Math.floor(Number(String(qRaw).replace(",",".")));
     const condRaw=(hasHeader?get("condition"):pos[4]||"").trim().toUpperCase();
     const langRaw=(hasHeader?get("lang"):pos[5]||"").trim().toLowerCase();
-    return {name,setName,localId,setTotal:numParsed.total,quantity:Number.isFinite(q)&&q>0?q:1,condition:["NM","LP","MP","HP","DM"].includes(condRaw)?condRaw:"NM",lang:langRaw.startsWith("en")?"en":"pt-br",manualPrice:parsePrice(hasHeader?get("manualPrice"):"")};
+    return {name,setName,localId,setTotal:numParsed.total,quantity:Number.isFinite(q)&&q>0?q:1,condition:["NM","LP","MP","HP","DM"].includes(condRaw)?condRaw:"NM",lang:langRaw.startsWith("en")?"en":"pt-br",manualPrice:parsePrice(hasHeader?get("manualPrice"):""),finish:normalizeFinish(hasHeader?get("finish"):pos[6]||"")};
   }).filter(r=>r.name);
 }
 function buildCsvCatalogIndex(cards){
@@ -609,7 +609,7 @@ async function runCsvImport(recognized,unrecognized,totalRows){
     let price=null,priceSource=null,avg=null,updatedAt=Date.now();
     if(r.row.manualPrice!=null){price=r.row.manualPrice;priceSource="Manual"}
     else if(ghCache){const f=findGhPrice(ghCache,cardLike);if(f&&f.entry&&(f.entry.min_price!=null||f.entry.avg_price!=null)){price=f.entry.min_price??f.entry.avg_price;avg=f.entry.avg_price??null;priceSource="MYP Cards (GitHub Actions)";updatedAt=f.updatedAtMs||Date.now()}}
-    const item={id:r.entry.id,lang:r.row.lang,name:r.displayName,setName:cardLike.setName,localId:cardLike.localId,setTotal,image:det?.image?toPtImageUrl(det.image+"/high.webp"):"",quantity:r.row.quantity,condition:r.row.condition,addedAt:Date.now(),details:det?extractCardDetails(det):null,referencePrice:price,referenceAvgPrice:avg,priceUpdatedAt:updatedAt,priceSource};
+    const item={id:r.entry.id,lang:r.row.lang,name:r.displayName,setName:cardLike.setName,localId:cardLike.localId,setTotal,image:det?.image?toPtImageUrl(det.image+"/high.webp"):"",quantity:r.row.quantity,condition:r.row.condition,finish:r.row.finish,addedAt:Date.now(),details:det?extractCardDetails(det):null,referencePrice:price,referenceAvgPrice:avg,priceUpdatedAt:updatedAt,priceSource};
     // v20: guarda o nome original da linha do CSV como altName quando ele
     // difere do nome do catálogo (ex.: "Houndour da Equipe Rocket" vs
     // "Team Rocket's Houndour"). O nome exibido continua sendo o do
@@ -750,7 +750,7 @@ function navigate(page){
 }
 document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
 
-function renderAll(){renderStats();renderCollection();renderValue()}
+function renderAll(){renderStats();renderCollection();renderValue();initHoloCards()}
 // v31: a tela de início foi removida — os cartões de resumo dela (Cartas
 // cadastradas, Valor estimado, Cartas diferentes) saíram junto. O
 // renderStats agora só atualiza o subtítulo da Coleção; o resumo de
@@ -767,6 +767,88 @@ function itemKey(c){return `${c.id}|${c.lang||"pt-br"}|${c.condition||""}`}
 // coleção, PS, ataque, preço e quantidade saíram do tile e só aparecem na
 // ficha, ao tocar na carta. Só fica um selo "×N" quando a quantidade é
 // maior que 1. A quantidade continua editável na ficha (botão Editar).
+// v65: acabamento da carta — normal, foil (holográfica) ou reverse foil.
+// O acabamento é só visual (efeito holográfico por cima da carta) e não
+// entra na identidade da carta (itemKey/canonicalCardKey), como o
+// favorito — uma carta foil e uma normal do mesmo print compartilham a
+// mesma entrada, e o acabamento escolhido vale para ela.
+const FINISH_PT={normal:"Normal",foil:"Foil",reverse:"Reverse Foil"};
+function normalizeFinish(v){
+  const t=normalize(String(v||""));
+  if(!t||t==="normal"||t==="comum"||t==="regular")return "normal";
+  if(t==="reverse"||t==="reverso"||t==="reverse foil"||t==="reverse holo"||t==="reversa"||t==="rev")return "reverse";
+  if(t==="foil"||t==="holo"||t==="holografica"||t==="holofoil"||t==="holographic")return "foil";
+  return "normal";
+}
+function finishClass(c){const f=normalizeFinish(c&&c.finish);return f==="foil"?"tile-foil":f==="reverse"?"tile-reverse":""}
+function finishBadge(c){const f=normalizeFinish(c&&c.finish);return f==="foil"?`<span class="tile-finish-badge is-foil">Foil</span>`:f==="reverse"?`<span class="tile-finish-badge is-reverse">Rev</span>`:""}
+// v67: a borda holo (.borda-holo) só existe no FOIL. Na reverse ela também
+// aparecia, e a carta ficava com efeito na borda E na moldura ao mesmo
+// tempo — parecia dois efeitos juntos. Agora a reverse é o contrário
+// exato da foil: onde a foil tem efeito (borda e arte), a reverse não
+// tem; onde a foil não tem (moldura), a reverse tem.
+function holoBorder(c){return normalizeFinish(c&&c.finish)==="foil"?`<span class="borda-holo"></span>`:""}
+// v66: efeito holo trazido pelo usuário (substitui o efeito da v65).
+// recortarHolo calcula os clip-paths da carta a partir do tamanho real do
+// elemento: --recorte = onde o arco-íris e a luz aparecem; --anel = só a
+// borda (para o .borda-holo, que só existe no foil). No foil o arco-íris
+// cobre a borda e a arte; no reverse cobre SÓ a moldura, não a arte nem a
+// borda — é o contrário exato da foil. A janela da arte (--art-*) segue
+// o layout da carta Pokémon (arte no topo, ~11% a ~47%).
+function recortarHolo(card){
+  if(!card||typeof getComputedStyle!=="function")return;
+  const css=getComputedStyle(card);
+  const v=n=>parseFloat(css.getPropertyValue(n))||0;
+  const w=card.clientWidth,h=card.clientHeight;
+  if(!w||!h)return;
+  const i=v('--borda'),r=v('--raio');
+  const fora=`M0 0H${w}V${h}H0Z`;
+  const dentro=`M${i+r} ${i}H${w-i-r}A${r} ${r} 0 0 1 ${w-i} ${i+r}`+
+    `V${h-i-r}A${r} ${r} 0 0 1 ${w-i-r} ${h-i}`+
+    `H${i+r}A${r} ${r} 0 0 1 ${i} ${h-i-r}`+
+    `V${i+r}A${r} ${r} 0 0 1 ${i+r} ${i}Z`;
+  const r1=n=>Math.round(n*10)/10;
+  const arte=`M${r1(w*v('--art-left')/100)} ${r1(h*v('--art-top')/100)}`+
+    `H${r1(w*(1-v('--art-right')/100))}V${r1(h*(1-v('--art-bottom')/100))}`+
+    `H${r1(w*v('--art-left')/100)}Z`;
+  const caminho=d=>`path(evenodd, "${d}")`;
+  const isFoil=card.classList.contains('tile-foil');
+  card.style.setProperty('--recorte',caminho((isFoil?fora:'')+dentro+arte));
+  card.style.setProperty('--anel',caminho(fora+dentro));
+}
+let holoObserver=null;
+function initHoloCards(){
+  // (re)liga o efeito holo às cartas foil/reverse na tela. O ResizeObserver
+  // recalcula o recorte quando a carta muda de tamanho (ex.: ao trocar de
+  // aba ou girar o celular). A inclinação e a luz seguem o ponteiro só no
+  // computador (mouse) — no celular o efeito fica estático para não
+  // atrapalhar a rolagem e o toque.
+  if(typeof document==="undefined")return;
+  if(holoObserver)holoObserver.disconnect();
+  if(typeof ResizeObserver!=="undefined"){
+    if(!holoObserver)holoObserver=new ResizeObserver(es=>es.forEach(e=>recortarHolo(e.target)));
+  }else holoObserver=null;
+  const els=document.querySelectorAll('.tile-image.tile-foil,.tile-image.tile-reverse,.details-hero-img.tile-foil,.details-hero-img.tile-reverse');
+  els.forEach(el=>{
+    recortarHolo(el);
+    if(holoObserver)holoObserver.observe(el);
+    if(el.__holoBound)return;
+    el.__holoBound=true;
+    el.addEventListener('pointermove',e=>{
+      if(e.pointerType&&e.pointerType!=='mouse')return;
+      const r=el.getBoundingClientRect();
+      if(!r.width||!r.height)return;
+      const px=(e.clientX-r.left)/r.width,py=(e.clientY-r.top)/r.height;
+      el.style.setProperty('--x',`${px*100}%`);
+      el.style.setProperty('--y',`${py*100}%`);
+      el.style.setProperty('--rx',`${(0.5-py)*16}deg`);
+      el.style.setProperty('--ry',`${(px-0.5)*16}deg`);
+    });
+    const reset=()=>{['--x','--y','--rx','--ry'].forEach(p=>el.style.removeProperty(p))};
+    el.addEventListener('pointerleave',reset);
+    el.addEventListener('pointercancel',reset);
+  });
+}
 function tile(c){
   const qty=(Number(c.quantity)||1)>1?`<span class="tile-qty-badge">×${Number(c.quantity)||1}</span>`:"";
   const fav=c.favorite?`<span class="tile-fav-badge" aria-label="Favorita">★</span>`:"";
@@ -774,9 +856,9 @@ function tile(c){
     // v59: carta sem imagem mostra o nome e o número em texto (mesmo
     // padrão das cartas não encontradas).
     const numText=formatCardNumber(c)||"";
-    return `<article class="card-tile" data-key="${escapeAttr(itemKey(c))}" tabindex="0" role="button" aria-label="Ver detalhes de ${escapeAttr(c.name)}"><div class="tile-image tile-unrec"><div class="tile-unrec-name"><strong>${escapeHtml(c.name)}</strong>${numText?`<span>nº ${escapeHtml(numText)}</span>`:""}</div>${qty}${fav}</div></article>`;
+    return `<article class="card-tile" data-key="${escapeAttr(itemKey(c))}" tabindex="0" role="button" aria-label="Ver detalhes de ${escapeAttr(c.name)}"><div class="tile-image tile-unrec${finishClass(c)?` ${finishClass(c)}`:""}">${holoBorder(c)}<div class="tile-unrec-name"><strong>${escapeHtml(c.name)}</strong>${numText?`<span>nº ${escapeHtml(numText)}</span>`:""}</div>${qty}${fav}${finishBadge(c)}</div></article>`;
   }
-  return `<article class="card-tile" data-key="${escapeAttr(itemKey(c))}" tabindex="0" role="button" aria-label="Ver detalhes de ${escapeAttr(c.name)}"><div class="tile-image"><img src="${escapeAttr(c.image)}" alt="${escapeAttr(c.name)}" loading="lazy">${qty}${fav}</div></article>`;
+  return `<article class="card-tile" data-key="${escapeAttr(itemKey(c))}" tabindex="0" role="button" aria-label="Ver detalhes de ${escapeAttr(c.name)}"><div class="tile-image${finishClass(c)?` ${finishClass(c)}`:""}">${holoBorder(c)}<img src="${escapeAttr(c.image)}" alt="${escapeAttr(c.name)}" loading="lazy">${qty}${fav}${finishBadge(c)}</div></article>`;
 }
 
 // v22 — Tradução e classificação das cartas -----------------------------------
@@ -1316,18 +1398,19 @@ function openItemDetails(item){
     :item.id&&!String(item.id).startsWith("manual-")?`<div id="details-loading" class="card-details"><p class="detail-note">Carregando características…</p></div>`
     :`<div class="card-details"><p class="detail-note">Os dados completos desta carta não estavam salvos (versão antiga ou importação sem detalhe). Os dados básicos acima continuam válidos.</p></div>`;
   $("dialog-content").innerHTML=`<form method="dialog" class="dialog-top"><span>${escapeHtml(item.name)}</span><button class="icon-btn details-fav-btn${item.favorite?" is-fav":""}" id="details-favorite" type="button" aria-label="${item.favorite?"Remover dos favoritos":"Favoritar"}">${item.favorite?"★":"☆"}</button><button class="icon-btn" aria-label="Fechar">✕</button></form>
-  ${image?`<div class="details-hero"><img src="${escapeAttr(image)}" alt="${escapeAttr(item.name)}"><button class="secondary-btn details-zoom-btn" id="details-zoom" type="button">Ampliar imagem</button></div>`:""}
+  ${image?`<div class="details-hero"><span class="details-hero-img${finishClass(item)?` ${finishClass(item)}`:""}">${holoBorder(item)}<img src="${escapeAttr(image)}" alt="${escapeAttr(item.name)}">${finishBadge(item)}</span><button class="secondary-btn details-zoom-btn" id="details-zoom" type="button">Ampliar imagem</button></div>`:""}
   <div class="details-price-hero"><span class="details-price-label">Preço de referência</span><span id="details-price-value" class="details-price-value">${detailsPriceHtml(item)}</span></div>
   <div id="details-body">${detailsHtml}</div>
   <div class="detail-block"><h4>Na sua coleção</h4><div class="detail-summary"><span><strong>Idioma</strong>${escapeHtml(langLabel)}</span><span><strong>Conservação</strong>${escapeHtml(conditionLabel(item.condition))}</span><span><strong>Quantidade</strong>${Number(item.quantity)||1}x</span><span><strong>Adicionada em</strong>${escapeHtml(added)}</span></div></div>
   <section class="myp-quote-box hidden" id="details-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Toque em “Buscar cotação” para consultar.</div><button type="button" class="secondary-btn myp-search-btn" id="details-quote-live">Buscar ao vivo no MYP Cards</button><div id="myp-price-results"></div><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
-  <div class="myp-quote-box hidden" id="details-edit-box"><div class="myp-quote-heading"><strong>Editar carta</strong></div><div class="dialog-fields"><label>Nome<input id="details-edit-name" value="${escapeAttr(item.name||"")}"></label><label>Coleção<input id="details-edit-set" value="${escapeAttr(item.setName||"")}"></label><label>Número<input id="details-edit-number" value="${escapeAttr(formatCardNumber(item)||item.localId||"")}"></label><label>Quantidade<input id="details-edit-qty" type="number" min="0" value="${Number(item.quantity)||1}"></label><label>Conservação<select id="details-edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}"${c===(item.condition||"NM")?" selected":""}>${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label><label>Preço manual (R$, opcional — em branco mantém o atual)<input id="details-edit-manual" inputmode="decimal" placeholder="ex.: 12,50"></label></div><div class="dialog-actions"><button class="secondary-btn" id="details-edit-cancel" type="button">Cancelar</button><button class="secondary-btn" id="details-pick-image" type="button">Escolher imagem</button><button class="primary-btn" id="details-edit-save" type="button">Salvar alterações</button></div><div id="details-image-picker" class="image-picker hidden"></div></div>
+  <div class="myp-quote-box hidden" id="details-edit-box"><div class="myp-quote-heading"><strong>Editar carta</strong></div><div class="dialog-fields"><label>Nome<input id="details-edit-name" value="${escapeAttr(item.name||"")}"></label><label>Coleção<input id="details-edit-set" value="${escapeAttr(item.setName||"")}"></label><label>Número<input id="details-edit-number" value="${escapeAttr(formatCardNumber(item)||item.localId||"")}"></label><label>Quantidade<input id="details-edit-qty" type="number" min="0" value="${Number(item.quantity)||1}"></label><label>Conservação<select id="details-edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}"${c===(item.condition||"NM")?" selected":""}>${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label><label>Acabamento<select id="details-edit-finish">${["normal","foil","reverse"].map(f=>`<option value="${f}"${f===normalizeFinish(item.finish)?" selected":""}>${escapeHtml(FINISH_PT[f])}</option>`).join("")}</select></label><label>Preço manual (R$, opcional — em branco mantém o atual)<input id="details-edit-manual" inputmode="decimal" placeholder="ex.: 12,50"></label></div><div class="dialog-actions"><button class="secondary-btn" id="details-edit-cancel" type="button">Cancelar</button><button class="secondary-btn" id="details-pick-image" type="button">Escolher imagem</button><button class="primary-btn" id="details-edit-save" type="button">Salvar alterações</button></div><div id="details-image-picker" class="image-picker hidden"></div></div>
   <div class="dialog-actions details-actions"><button class="secondary-btn danger-btn" id="details-remove" type="button">Remover carta</button><button class="secondary-btn" id="details-edit" type="button">Editar</button><button class="secondary-btn" id="details-quote" type="button">Buscar cotação</button><button class="primary-btn" id="close-details" type="button">Fechar</button></div>`;
   const dlg=$("card-dialog");
   // v29: no celular a ficha abre como página em tela cheia (ver CSS).
   dlg.classList.add("details-page");
   if(dlg.open)dlg.close();
   dlg.showModal();
+  initHoloCards();
   $("close-details").onclick=()=>dlg.close();
   const zoomBtn=$("details-zoom");if(zoomBtn)zoomBtn.onclick=()=>openZoom(item.image,item.name);
   // v49: favoritar. A estrela aparece no canto superior direito do tile e
@@ -1366,6 +1449,7 @@ function openItemDetails(item){
       item.quantity=q;
     }
     item.condition=$("details-edit-condition")?.value||item.condition;
+    item.finish=normalizeFinish($("details-edit-finish")?.value)||"normal";
     // v43: editar nome, coleção e número da carta. Se a identidade mudou,
     // o preço antigo (da impressão anterior) é descartado — a carta volta
     // a "Sem cotação" e pode ser cotada de novo com "Buscar cotação".
@@ -2644,7 +2728,7 @@ function openAddDialog(card,opts={}){
   const image=rawImage.startsWith("data:")?rawImage:(rawImage?toPtImageUrl(rawImage+"/high.webp"):"");
   const dialogImg=image?`<img class="zoomable" data-zoom="${escapeAttr(image)}" src="${escapeAttr(image)}"${rawImage.startsWith("data:")?"":` onerror="this.onerror=null;this.src='${escapeAttr(rawImage+".png")}'"`} alt="">`:`<div class="candidate-noimg">▧</div>`;
   const cardDetails=extractCardDetails(card);
-  $("dialog-content").innerHTML=`<div class="dialog-card">${dialogImg}<div class="dialog-fields"><label>Nome<input id="edit-name" value="${escapeAttr(card.name||"")}"></label><label>Coleção<input id="edit-set" value="${escapeAttr(card.set?.name||"")}"></label><label>Número<input id="edit-number" value="${escapeAttr(formatCardNumber(card)||card.localId||"")}"></label><label>Quantidade<input id="edit-qty" type="number" min="1" value="1"></label><label>Conservação<select id="edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}">${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label></div></div>
+  $("dialog-content").innerHTML=`<div class="dialog-card">${dialogImg}<div class="dialog-fields"><label>Nome<input id="edit-name" value="${escapeAttr(card.name||"")}"></label><label>Coleção<input id="edit-set" value="${escapeAttr(card.set?.name||"")}"></label><label>Número<input id="edit-number" value="${escapeAttr(formatCardNumber(card)||card.localId||"")}"></label><label>Quantidade<input id="edit-qty" type="number" min="1" value="1"></label><label>Conservação<select id="edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}">${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label><label>Acabamento<select id="edit-finish">${["normal","foil","reverse"].map(f=>`<option value="${f}">${escapeHtml(FINISH_PT[f])}</option>`).join("")}</select></label></div></div>
   ${formatCardDetailsHtml(cardDetails,card)}
   <section class="myp-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Consultando preços disponíveis…</div><button type="button" class="secondary-btn myp-search-btn" id="myp-search">Buscar cotação por nome e número</button><div id="myp-price-results"></div><label class="myp-manual">Ou informe o preço manualmente (R$)<input id="edit-manual-price" inputmode="decimal" placeholder="ex.: 12,50"></label><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
   <div class="dialog-actions"><button class="secondary-btn" id="cancel-add">Cancelar</button><button class="primary-btn" id="confirm-add">Adicionar à coleção</button></div>`;
@@ -2672,7 +2756,7 @@ function openAddDialog(card,opts={}){
     const addTotal=parsedAdd.total??setTotalOf(card);
     let addedItem=existing;
     if(existing){existing.quantity+=Math.max(1,Number($("edit-qty").value)||1);if(!existing.details&&cardDetails)existing.details=cardDetails;if(!existing.setTotal&&addTotal)existing.setTotal=addTotal;Object.assign(existing,quoteData)}
-    else{addedItem={id,lang:selectedLang,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:parsedAdd.localId,setTotal:addTotal??null,image:card.image?(card.image.startsWith("data:")?card.image:toPtImageUrl(card.image+"/high.webp")):"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,addedAt:Date.now(),details:cardDetails,...quoteData};collection.push(addedItem)}
+    else{addedItem={id,lang:selectedLang,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:parsedAdd.localId,setTotal:addTotal??null,image:card.image?(card.image.startsWith("data:")?card.image:toPtImageUrl(card.image+"/high.webp")):"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,finish:normalizeFinish($("edit-finish").value),addedAt:Date.now(),details:cardDetails,...quoteData};collection.push(addedItem)}
     // v33: se a carta veio da fila de escaneadas, ela sai da fila ao ser adicionada.
     if(opts.queueIndex!=null){scanQueue.splice(opts.queueIndex,1);renderScanQueue()}
     // v39: se a carta veio da lista de não reconhecidas, ela sai de lá ao ser adicionada.
@@ -2888,6 +2972,9 @@ function combineSyncEntries(a,b){
   // v49: favoritar é aditivo na mesclagem — se um dos lados favoritou a
   // carta, a mesclada continua favoritada.
   if(a.favorite||b.favorite)out.favorite=true;
+  // v65: acabamento é aditivo na mesclagem — se um lado marcou foil ou
+  // reverse e o outro está normal, a mesclada fica com o acabamento.
+  if((other.finish&&normalizeFinish(other.finish)!=="normal")&&(!out.finish||normalizeFinish(out.finish)==="normal"))out.finish=normalizeFinish(other.finish);
   const ap=Number(a.priceUpdatedAt)||0,bp=Number(b.priceUpdatedAt)||0;
   const priceSrc=bp>ap?b:a;
   ["referencePrice","referenceAvgPrice","priceSource","mypInternalCode","mypCardCode","mypEditionCode","priceUpdatedAt"].forEach(f=>{if(priceSrc[f]!==undefined)out[f]=priceSrc[f]});
