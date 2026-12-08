@@ -52,6 +52,26 @@ let scanQueueBlockedKey = ""; // id|lang da última carta enfileirada (evita dup
 let cvReady = false, cvLoading = false, cvFailed = false;
 let overlayTimer = null, lastQuad = null, quadStableCount = 0, lockedQuad = null, lastQuadAt = 0;
 let selectedMypPrice = null;
+// v63: estas 3 tabelas PRECISAM ficar aqui no topo, antes de
+// "let collection = loadCollection()". A v62 declarou elas no fim do
+// arquivo (linha ~2407) e o loadCollection() — que roda na linha 55 e
+// chama ptDisplayName() — tentava ler CARD_EN_PT antes dele existir
+// (zona morta temporal do const). O erro caía no catch do loadCollection,
+// que devolvia [] e a coleção aparecia vazia. As cartas não foram
+// apagadas do aparelho; só não estavam carregando.
+
+const CARD_EN_PT={
+ "full metal lab":"Laboratório Metálico","haban berry":"Fruta Meraçá","bug catching set":"Kit Caça-inseto","explorer s guidance":"Liderança do Explorador","nemona":"Noêmia","professor s research":"Pesquisa de Professores","larry s skill":"Talento do Lauro","lacey":"Tarsila","black belt s training":"Treino de Faixa Preta","glass trumpet":"Trompete de Vidro","briar":"Urzy","scream tail":"Cauda Brado","alolan geodude":"Geodude de Alola","alolan golem":"Golem de Alola","great tusk":"Presa Grande","galarian stunfisk":"Stunfisk de Galar",
+ "fan rotom":"Rotom Ventilador","heat rotom":"Rotom Calor","wash rotom":"Rotom Lavagem","frost rotom":"Rotom Gelo","mow rotom":"Rotom Corte"
+};
+// Nome do treinador em PT (escrito certo, com acento) + preposição.
+// A chave é o nome em inglês normalizado, como sai de normalize().
+const TRAINER_EN_PT={
+ "team rocket":{pt:"Equipe Rocket",prep:"da"},"misty":{pt:"Misty",prep:"da"},"sabrina":{pt:"Sabrina",prep:"da"},"brock":{pt:"Brock",prep:"do"},"erika":{pt:"Erika",prep:"da"},"giovanni":{pt:"Giovanni",prep:"do"},"koga":{pt:"Koga",prep:"do"},"blaine":{pt:"Blaine",prep:"do"},"lt surge":{pt:"Tenente Surge",prep:"do"},"janine":{pt:"Janine",prep:"da"},"lance":{pt:"Lance",prep:"do"},"bruno":{pt:"Bruno",prep:"do"},"lorelei":{pt:"Lorelei",prep:"da"},"agatha":{pt:"Agatha",prep:"da"},"will":{pt:"Will",prep:"do"},"karen":{pt:"Karen",prep:"da"},"falkner":{pt:"Falkner",prep:"do"},"bugsy":{pt:"Bugsy",prep:"do"},"whitney":{pt:"Whitney",prep:"da"},"morty":{pt:"Morty",prep:"do"},"chuck":{pt:"Chuck",prep:"do"},"jasmine":{pt:"Jasmine",prep:"da"},"pryce":{pt:"Pryce",prep:"do"},"clair":{pt:"Clair",prep:"da"},"roxanne":{pt:"Roxanne",prep:"da"},"brawly":{pt:"Brawly",prep:"do"},"wattson":{pt:"Wattson",prep:"do"},"flannery":{pt:"Flannery",prep:"da"},"norman":{pt:"Norman",prep:"do"},"winona":{pt:"Winona",prep:"da"},"tate":{pt:"Tate",prep:"do"},"liza":{pt:"Liza",prep:"da"},"wallace":{pt:"Wallace",prep:"do"},"sidney":{pt:"Sidney",prep:"do"},"phoebe":{pt:"Phoebe",prep:"da"},"glacia":{pt:"Glacia",prep:"da"},"drake":{pt:"Drake",prep:"do"},"steven":{pt:"Steven",prep:"do"},
+ "cynthia":{pt:"Cíntia",prep:"da"},"ethan":{pt:"Ethan",prep:"do"},"arven":{pt:"Arven",prep:"do"},"marnie":{pt:"Marnie",prep:"da"},"n":{pt:"N",prep:"do"},"nemona":{pt:"Noêmia",prep:"da"},"lacey":{pt:"Tarsila",prep:"da"},"larry":{pt:"Lauro",prep:"do"},"briar":{pt:"Urzy",prep:"da"}
+};
+const REGION_EN_PT={galarian:"Galar",alolan:"Alola",hisuian:"Hisui",paldean:"Paldea"};
+
 let collection = loadCollection();
 let toastTimer;
 const MYP_LIMIT = 10;
@@ -2404,17 +2424,8 @@ function trainerNameVariants(name){
 // ("Galarian Stunfisk" -> "Stunfisk de Galar") e os apelidos específicos
 // (a tabela ao contrário de CARD_NAME_PT_EN, com o nome PT escrito certo).
 // Nomes iguais nos dois idiomas (Pikachu, Charizard) voltam intactos.
-const CARD_EN_PT={
- "full metal lab":"Laboratório Metálico","haban berry":"Fruta Meraçá","bug catching set":"Kit Caça-inseto","explorer s guidance":"Liderança do Explorador","nemona":"Noêmia","professor s research":"Pesquisa de Professores","larry s skill":"Talento do Lauro","lacey":"Tarsila","black belt s training":"Treino de Faixa Preta","glass trumpet":"Trompete de Vidro","briar":"Urzy","scream tail":"Cauda Brado","alolan geodude":"Geodude de Alola","alolan golem":"Golem de Alola","great tusk":"Presa Grande","galarian stunfisk":"Stunfisk de Galar",
- "fan rotom":"Rotom Ventilador","heat rotom":"Rotom Calor","wash rotom":"Rotom Lavagem","frost rotom":"Rotom Gelo","mow rotom":"Rotom Corte"
-};
-// Nome do treinador em PT (escrito certo, com acento) + preposição.
-// A chave é o nome em inglês normalizado, como sai de normalize().
-const TRAINER_EN_PT={
- "team rocket":{pt:"Equipe Rocket",prep:"da"},"misty":{pt:"Misty",prep:"da"},"sabrina":{pt:"Sabrina",prep:"da"},"brock":{pt:"Brock",prep:"do"},"erika":{pt:"Erika",prep:"da"},"giovanni":{pt:"Giovanni",prep:"do"},"koga":{pt:"Koga",prep:"do"},"blaine":{pt:"Blaine",prep:"do"},"lt surge":{pt:"Tenente Surge",prep:"do"},"janine":{pt:"Janine",prep:"da"},"lance":{pt:"Lance",prep:"do"},"bruno":{pt:"Bruno",prep:"do"},"lorelei":{pt:"Lorelei",prep:"da"},"agatha":{pt:"Agatha",prep:"da"},"will":{pt:"Will",prep:"do"},"karen":{pt:"Karen",prep:"da"},"falkner":{pt:"Falkner",prep:"do"},"bugsy":{pt:"Bugsy",prep:"do"},"whitney":{pt:"Whitney",prep:"da"},"morty":{pt:"Morty",prep:"do"},"chuck":{pt:"Chuck",prep:"do"},"jasmine":{pt:"Jasmine",prep:"da"},"pryce":{pt:"Pryce",prep:"do"},"clair":{pt:"Clair",prep:"da"},"roxanne":{pt:"Roxanne",prep:"da"},"brawly":{pt:"Brawly",prep:"do"},"wattson":{pt:"Wattson",prep:"do"},"flannery":{pt:"Flannery",prep:"da"},"norman":{pt:"Norman",prep:"do"},"winona":{pt:"Winona",prep:"da"},"tate":{pt:"Tate",prep:"do"},"liza":{pt:"Liza",prep:"da"},"wallace":{pt:"Wallace",prep:"do"},"sidney":{pt:"Sidney",prep:"do"},"phoebe":{pt:"Phoebe",prep:"da"},"glacia":{pt:"Glacia",prep:"da"},"drake":{pt:"Drake",prep:"do"},"steven":{pt:"Steven",prep:"do"},
- "cynthia":{pt:"Cíntia",prep:"da"},"ethan":{pt:"Ethan",prep:"do"},"arven":{pt:"Arven",prep:"do"},"marnie":{pt:"Marnie",prep:"da"},"n":{pt:"N",prep:"do"},"nemona":{pt:"Noêmia",prep:"da"},"lacey":{pt:"Tarsila",prep:"da"},"larry":{pt:"Lauro",prep:"do"},"briar":{pt:"Urzy",prep:"da"}
-};
-const REGION_EN_PT={galarian:"Galar",alolan:"Alola",hisuian:"Hisui",paldean:"Paldea"};
+// v63: as tabelas CARD_EN_PT, TRAINER_EN_PT e REGION_EN_PT ficam no topo
+// do arquivo (antes de loadCollection) — NÃO mova para cá.
 function ptDisplayName(enName){
   const name=String(enName||"").trim();
   if(!name)return name;
