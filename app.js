@@ -829,8 +829,10 @@ const POKEMON_SUBS=[["basic","Básico"],["stage1","Estágio 1"],["stage2","Está
 const TRAINER_SUBS=[["item","Itens"],["supporter","Apoiadores"],["tool","Ferramentas Pokémon"],["stadium","Estádios"],["other","Outros Treinadores"]];
 const ENERGY_SUBS=[["basic","Básicas"],["special","Especiais"]];
 // Chave de ordenação da hierarquia: [grupo, tipo/sub, ...]. Cartas sem
-// classificação vão para o fim ([3,...]). A ordenação é estável, então
-// dentro do mesmo nível vale a ordem anterior (recentes ou nome A–Z).
+// classificação vão para o fim ([3,...]).
+// v46: dentro do mesmo nível, ordem alfabética de A a Z pelo nome da carta
+// (pt-BR, com números no lugar certo: "Carta 2" antes de "Carta 10").
+// Desempate: coleção, depois número.
 function hierarchyKey(c){
   const k=classifyCard(c);
   if(!k)return [3,0,0];
@@ -846,11 +848,13 @@ function hierarchyKey(c){
   const si=ENERGY_SUBS.findIndex(([s])=>s===k.sub);
   return [2,si<0?99:si,0];
 }
+function nameCompare(a,b){return String(a||"").localeCompare(String(b||""),"pt-BR",{numeric:true,sensitivity:"base"})}
 function renderGroupedCollection(items){
   const ordered=[...items].sort((a,b)=>{
     const ka=hierarchyKey(a),kb=hierarchyKey(b);
     for(let i=0;i<3;i++){if(ka[i]!==kb[i])return ka[i]-kb[i]}
-    return 0;
+    // v46: alfabética dentro do tipo/categoria — nome, coleção, número.
+    return nameCompare(a.name,b.name)||nameCompare(a.setName,b.setName)||nameCompare(a.localId,b.localId);
   });
   return `<div class="card-grid">${ordered.map(c=>tile(c)).join("")}</div>`;
 }
@@ -1040,7 +1044,7 @@ function openItemDetails(item){
   <div id="details-body">${detailsHtml}</div>
   <div class="detail-block"><h4>Na sua coleção</h4><div class="detail-summary"><span><strong>Idioma</strong>${escapeHtml(langLabel)}</span><span><strong>Conservação</strong>${escapeHtml(conditionLabel(item.condition))}</span><span><strong>Quantidade</strong>${Number(item.quantity)||1}x</span><span><strong>Adicionada em</strong>${escapeHtml(added)}</span></div></div>
   <section class="myp-quote-box hidden" id="details-quote-box"><div class="myp-quote-heading"><strong>Cotação da carta</strong><span>BRL · MYP Cards</span></div><div id="myp-quote-status" class="myp-quote-status">Toque em “Buscar cotação” para consultar.</div><button type="button" class="secondary-btn myp-search-btn" id="details-quote-live">Buscar ao vivo no MYP Cards</button><div id="myp-price-results"></div><a class="myp-attribution" href="https://mypcards.com" target="_blank" rel="noopener">Preços e dados fornecidos pelo MYP Cards ↗</a></section>
-  <div class="myp-quote-box hidden" id="details-edit-box"><div class="myp-quote-heading"><strong>Editar carta</strong></div><div class="dialog-fields"><label>Nome<input id="details-edit-name" value="${escapeAttr(item.name||"")}"></label><label>Coleção<input id="details-edit-set" value="${escapeAttr(item.setName||"")}"></label><label>Número<input id="details-edit-number" value="${escapeAttr(formatCardNumber(item)||item.localId||"")}"></label><label>Quantidade<input id="details-edit-qty" type="number" min="0" value="${Number(item.quantity)||1}"></label><label>Conservação<select id="details-edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}"${c===(item.condition||"NM")?" selected":""}>${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label><label>Preço manual (R$, opcional — em branco mantém o atual)<input id="details-edit-manual" inputmode="decimal" placeholder="ex.: 12,50"></label></div><div class="dialog-actions"><button class="secondary-btn" id="details-edit-cancel" type="button">Cancelar</button><button class="primary-btn" id="details-edit-save" type="button">Salvar alterações</button></div></div>
+  <div class="myp-quote-box hidden" id="details-edit-box"><div class="myp-quote-heading"><strong>Editar carta</strong></div><div class="dialog-fields"><label>Nome<input id="details-edit-name" value="${escapeAttr(item.name||"")}"></label><label>Coleção<input id="details-edit-set" value="${escapeAttr(item.setName||"")}"></label><label>Número<input id="details-edit-number" value="${escapeAttr(formatCardNumber(item)||item.localId||"")}"></label><label>Quantidade<input id="details-edit-qty" type="number" min="0" value="${Number(item.quantity)||1}"></label><label>Conservação<select id="details-edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}"${c===(item.condition||"NM")?" selected":""}>${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label><label>Preço manual (R$, opcional — em branco mantém o atual)<input id="details-edit-manual" inputmode="decimal" placeholder="ex.: 12,50"></label></div><div class="dialog-actions"><button class="secondary-btn" id="details-edit-cancel" type="button">Cancelar</button><button class="secondary-btn" id="details-refresh-image" type="button">Atualizar imagem</button><button class="primary-btn" id="details-edit-save" type="button">Salvar alterações</button></div></div>
   <div class="dialog-actions details-actions"><button class="secondary-btn danger-btn" id="details-remove" type="button">Remover carta</button><button class="secondary-btn" id="details-edit" type="button">Editar</button><button class="secondary-btn" id="details-quote" type="button">Buscar cotação</button><button class="primary-btn" id="close-details" type="button">Fechar</button></div>`;
   const dlg=$("card-dialog");
   // v29: no celular a ficha abre como página em tela cheia (ver CSS).
@@ -1063,6 +1067,14 @@ function openItemDetails(item){
   $("myp-price-results")?.addEventListener("click",()=>{setTimeout(()=>applyDetailsQuote(item),80)});
   $("details-edit").onclick=()=>{const b=$("details-edit-box");if(b)b.classList.toggle("hidden")};
   $("details-edit-cancel").onclick=()=>$("details-edit-box")?.classList.add("hidden");
+  // v46: força a busca da imagem e dos dados no catálogo (para cartas
+  // editadas antes da correção ou quando a busca automática não achou).
+  $("details-refresh-image")?.addEventListener("click",async()=>{
+    showToast("Buscando a imagem e os dados no catálogo…");
+    const ok=await refreshCardIdentity(item);
+    openItemDetails(item);
+    showToast(ok?"Imagem e dados atualizados.":"Não encontrei essa carta no catálogo — confira o nome e o número.");
+  });
   $("details-edit-save").onclick=async()=>{
     const q=Math.floor(Number($("details-edit-qty")?.value));
     if(Number.isFinite(q)&&q>=0){
@@ -1097,11 +1109,15 @@ function openItemDetails(item){
     saveCollection();openItemDetails(item);
     // v44: a imagem é da impressão anterior — busca a imagem e os dados da
     // impressão nova no catálogo.
-    if(identityChanged&&!manualSet){
+    // v46: roda sempre que a identidade mudou, mesmo com preço manual —
+    // antes, corrigir a carta e digitar o preço manual juntos deixava a
+    // imagem antiga.
+    if(identityChanged){
+      const priceNote=!manualSet?" O preço foi descartado porque o nome/número mudou — use “Buscar cotação” para cotar de novo.":"";
       showToast("Carta atualizada. Buscando a imagem e os dados da impressão nova…");
       const ok=await refreshCardIdentity(item);
       openItemDetails(item);
-      showToast(ok?"Imagem e dados atualizados para a impressão nova. Use “Buscar cotação” para cotar de novo.":"Não encontrei a impressão nova no catálogo — a imagem antiga foi mantida. Confira o nome e o número.");
+      showToast(ok?`Imagem e dados atualizados para a impressão nova.${priceNote}`:`Não encontrei a impressão nova no catálogo — a imagem antiga foi mantida. Confira o nome e o número.${priceNote}`);
     }else{
       showToast("Carta atualizada.");
     }
@@ -2788,11 +2804,39 @@ function renderAppVersion(){
   const foot=$("app-footer-version");
   if(foot)foot.textContent=`PokéColeção ${APP_VERSION} · Reconhecimento local experimental`;
 }
+// v46: o botão "Atualizar agora" nunca funcionou de verdade. Causas:
+// (1) o fetch do service worker e o reg.update() respeitavam o cache HTTP
+// (o GitHub Pages serve os arquivos com max-age=600), então o navegador
+// nem via o sw.js novo e o "network-first" devolvia os arquivos antigos;
+// (2) o botão esperava só 4 s pelo controllerchange e recarregava antes
+// do sw novo terminar de instalar/assumir (no celular passa fácil de 4 s).
+// Agora: atualiza o cache HTTP dos arquivos do shell com cache:"reload"
+// (o reload grava a cópia nova no cache, então o recarregamento serve os
+// arquivos novos mesmo que o sw novo ainda não tenha assumido) e espera
+// até 15 s pelo novo controlador antes de recarregar.
+async function refreshShellHttpCache(){
+  const files=["./sw.js","./version.js","./index.html","./app.js","./style.css"];
+  await Promise.allSettled(files.map(u=>fetch(u,{cache:"reload"})));
+}
 // v35: pede ao navegador para buscar o service worker novo agora. Sem isso,
 // o navegador só verifica o sw.js de tempos em tempos (até 24 h), então o
 // app podia ficar na versão antiga mesmo com a versão nova já publicada.
 async function forceSwUpdate(){
+  try{await fetch("./sw.js",{cache:"reload"})}catch{}
   try{const reg=await navigator.serviceWorker?.getRegistration();if(reg)await reg.update()}catch{}
+}
+function waitForNewController(timeoutMs){
+  return new Promise(resolve=>{
+    let done=false;
+    const finish=()=>{if(!done){done=true;resolve()}};
+    const timer=setTimeout(finish,timeoutMs);
+    if(!navigator.serviceWorker){finish();return}
+    navigator.serviceWorker.addEventListener("controllerchange",()=>{clearTimeout(timer);finish()},{once:true});
+    navigator.serviceWorker.getRegistration().then(reg=>{
+      const w=reg?.installing||reg?.waiting;
+      if(w)w.addEventListener("statechange",()=>{if(w.state==="activated"){clearTimeout(timer);finish()}});
+    }).catch(()=>{});
+  });
 }
 function initUpdateCheck(){
   renderAppVersion();
@@ -2803,20 +2847,12 @@ function initUpdateCheck(){
   // Verifica de novo a cada 5 minutos com o app aberto, sem precisar sair e voltar.
   setInterval(()=>{if(!document.hidden){checkForAppUpdate(false);forceSwUpdate()}},5*60*1000);
   $("update-reload")?.addEventListener("click",async()=>{
-    // v35: antes o app recarregava 600 ms depois de pedir o sw novo — se ele
-    // ainda não tivesse terminado de instalar/assumir, o recarregamento caía
-    // na versão antiga de novo. Agora espera o sw novo assumir (evento
-    // controllerchange) e só recarrega depois; se nada mudar em 4 s,
-    // recarrega assim mesmo para não travar.
+    // v46: atualiza o cache HTTP do shell, pede o sw novo e espera até 15 s
+    // pelo novo controlador antes de recarregar.
+    const btn=$("update-reload");if(btn){btn.disabled=true;btn.textContent="Atualizando…"}
+    try{await refreshShellHttpCache()}catch{}
     try{await forceSwUpdate()}catch{}
-    await new Promise(resolve=>{
-      let done=false;
-      const finish=()=>{if(!done){done=true;resolve()}};
-      setTimeout(finish,4000);
-      if(navigator.serviceWorker){
-        navigator.serviceWorker.addEventListener("controllerchange",finish,{once:true});
-      }else finish();
-    });
+    await waitForNewController(15000);
     location.reload();
   });
   $("update-dismiss")?.addEventListener("click",()=>{updateDismissedVersion=updateBannerVersion;hideUpdateBanner()});
@@ -3142,4 +3178,4 @@ initAdmin();
 initAutoSync();
 initUpdateCheck();
 mypTicker=setInterval(updateMypCounter,500);
-if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
+if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(()=>{}))}
