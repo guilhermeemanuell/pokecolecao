@@ -3,6 +3,33 @@
 // worker, o chip do topo, o rodapé e o selo do Admin derivam dele.
 const APP_CACHE_NAME = `pokecolecao-shell-${APP_VERSION}`;
 const API_EN = "https://api.tcgdex.net/v2/en";
+// v61: as imagens das cartas passam a vir em português. O TCGdex hospeda a
+// imagem PT em assets.tcgdex.net/pt/... — o catálogo pt-BR em JSON é só TCG
+// Pocket, mas os ARQUIVOS de imagem PT existem para quase todas as cartas
+// (confirmado: Fruta Meraçá, Noêmia, Laboratório Metálico, etc.). A URL EN
+// vira PT trocando o segmento de idioma. Nem toda carta tem imagem PT
+// (coleções muito antigas, ex.: Base Set, nunca foram impressas em PT);
+// nesses casos o fallback abaixo volta para EN.
+function toPtImageUrl(url){
+  const u=String(url||"");
+  return u.includes("assets.tcgdex.net/en/")?u.replace("assets.tcgdex.net/en/","assets.tcgdex.net/pt/"):u;
+}
+function toEnImageUrl(url){
+  const u=String(url||"");
+  return u.includes("assets.tcgdex.net/pt/")?u.replace("assets.tcgdex.net/pt/","assets.tcgdex.net/en/"):u;
+}
+// v61: fallback EN quando a carta não tem imagem PT. O evento error de <img>
+// não borbulha, mas é capturável na fase de captura; o stopPropagation impede
+// que o onerror inline (que cai para o .png) sobrescreva o EN em alta.
+document.addEventListener("error",e=>{
+  const t=e.target;
+  if(t&&t.tagName==="IMG"&&typeof t.src==="string"&&t.src.includes("assets.tcgdex.net/pt/")&&!t.dataset.ptFallback){
+    t.dataset.ptFallback="1";
+    t.src=toEnImageUrl(t.src);
+    if(t.dataset.zoom)t.dataset.zoom=toEnImageUrl(t.dataset.zoom);
+    e.stopPropagation();
+  }
+},true);
 const API_PTBR = "https://api.tcgdex.net/v2/pt-br";
 const DB_KEY = "pokecolecao.collection.v1";
 let cameraStream = null;
@@ -562,7 +589,7 @@ async function runCsvImport(recognized,unrecognized,totalRows){
     let price=null,priceSource=null,avg=null,updatedAt=Date.now();
     if(r.row.manualPrice!=null){price=r.row.manualPrice;priceSource="Manual"}
     else if(ghCache){const f=findGhPrice(ghCache,cardLike);if(f&&f.entry&&(f.entry.min_price!=null||f.entry.avg_price!=null)){price=f.entry.min_price??f.entry.avg_price;avg=f.entry.avg_price??null;priceSource="MYP Cards (GitHub Actions)";updatedAt=f.updatedAtMs||Date.now()}}
-    const item={id:r.entry.id,lang:r.row.lang,name:r.displayName,setName:cardLike.setName,localId:cardLike.localId,setTotal,image:det?.image?det.image+"/high.webp":"",quantity:r.row.quantity,condition:r.row.condition,addedAt:Date.now(),details:det?extractCardDetails(det):null,referencePrice:price,referenceAvgPrice:avg,priceUpdatedAt:updatedAt,priceSource};
+    const item={id:r.entry.id,lang:r.row.lang,name:r.displayName,setName:cardLike.setName,localId:cardLike.localId,setTotal,image:det?.image?toPtImageUrl(det.image+"/high.webp"):"",quantity:r.row.quantity,condition:r.row.condition,addedAt:Date.now(),details:det?extractCardDetails(det):null,referencePrice:price,referenceAvgPrice:avg,priceUpdatedAt:updatedAt,priceSource};
     // v20: guarda o nome original da linha do CSV como altName quando ele
     // difere do nome do catálogo (ex.: "Houndour da Equipe Rocket" vs
     // "Team Rocket's Houndour"). O nome exibido continua sendo o do
@@ -651,7 +678,7 @@ function maybeAutoQuoteUnquoted(){
 
 const $ = (id) => document.getElementById(id);
 const money = (value) => value == null || value === "" ? "—" : Number(value).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
-function loadCollection(){try{return JSON.parse(localStorage.getItem(DB_KEY)||"[]")}catch{return []}}
+function loadCollection(){try{const list=JSON.parse(localStorage.getItem(DB_KEY)||"[]");if(Array.isArray(list))list.forEach(c=>{if(c&&c.image)c.image=toPtImageUrl(c.image)});return list}catch{return []}}
 function saveCollection(){localStorage.setItem(DB_KEY,JSON.stringify(collection));if(!window.__pokesyncApplying){try{localStorage.setItem(LOCAL_DIRTY_KEY,String(Date.now()))}catch{};scheduleAutoSync()}renderAll()}
 function showToast(message){const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2600)}
 function readMypUsage(){try{return JSON.parse(localStorage.getItem(MYP_USAGE_KEY)||"[]").filter(t=>Number.isFinite(t)&&Date.now()-t<MYP_WINDOW_MS)}catch{return []}}
@@ -1069,7 +1096,7 @@ async function refreshCardIdentity(item,nameOverride){
       // digitado — senão a imagem seria de outra carta.
       if(stripZeros(det.localId||"")!==stripZeros(row.localId))return false;
       item.id=rec.entry.id;
-      if(det.image)item.image=det.image+"/high.webp";
+      if(det.image)item.image=toPtImageUrl(det.image+"/high.webp");
       item.details=extractCardDetails(det);
       saveCollection();
       return true;
@@ -1134,14 +1161,14 @@ async function showImagePicker(item){
       return;
     }
     withDet.sort((a,b)=>normalize(setDisplayName(a.det.set?.name||"")).localeCompare(normalize(setDisplayName(b.det.set?.name||"")),"pt-BR"));
-    box.innerHTML=`<p class="image-picker-status">Toque na imagem certa para aplicar:${total>12?` Mostrando 12 de ${total} impressões — preencha o número para afinar.`:""}</p><div class="image-picker-grid">${withDet.map(({id,det})=>`<button type="button" class="image-picker-option${id===item.id?" is-current":""}" data-id="${escapeAttr(id)}"><img src="${escapeAttr(det.image+"/high.webp")}" alt="${escapeAttr(det.set?.name||"")}" loading="lazy"><span>${escapeHtml(setDisplayName(det.set?.name||""))}</span><small>${escapeHtml(det.localId||"")}${det.set?.cardCount?.official?` / ${det.set.cardCount.official}`:""}</small></button>`).join("")}</div>`;
+    box.innerHTML=`<p class="image-picker-status">Toque na imagem certa para aplicar:${total>12?` Mostrando 12 de ${total} impressões — preencha o número para afinar.`:""}</p><div class="image-picker-grid">${withDet.map(({id,det})=>`<button type="button" class="image-picker-option${id===item.id?" is-current":""}" data-id="${escapeAttr(id)}"><img src="${escapeAttr(toPtImageUrl(det.image+"/high.webp"))}" alt="${escapeAttr(det.set?.name||"")}" loading="lazy"><span>${escapeHtml(setDisplayName(det.set?.name||""))}</span><small>${escapeHtml(det.localId||"")}${det.set?.cardCount?.official?` / ${det.set.cardCount.official}`:""}</small></button>`).join("")}</div>`;
     box.querySelectorAll(".image-picker-option").forEach(btn=>{
       btn.addEventListener("click",()=>{
         const chosen=withDet.find(x=>x.id===btn.dataset.id);
         if(!chosen)return;
         const det=chosen.det;
         item.id=chosen.id;
-        item.image=det.image+"/high.webp";
+        item.image=toPtImageUrl(det.image+"/high.webp");
         item.details=extractCardDetails(det);
         item.setName=det.set?.name||item.setName;
         item.localId=det.localId||item.localId;
@@ -1235,7 +1262,7 @@ async function showUnrecImagePicker(entry){
       return;
     }
     withDet.sort((a,b)=>normalize(setDisplayName(a.det.set?.name||"")).localeCompare(normalize(setDisplayName(b.det.set?.name||"")),"pt-BR"));
-    box.innerHTML=`<p class="image-picker-status">Toque na imagem certa para adicionar à coleção:${total>12?` Mostrando 12 de ${total} impressões — preencha o número para afinar.`:""}</p><div class="image-picker-grid">${withDet.map(({id,det})=>`<button type="button" class="image-picker-option" data-id="${escapeAttr(id)}"><img src="${escapeAttr(det.image+"/high.webp")}" alt="${escapeAttr(det.set?.name||"")}" loading="lazy"><span>${escapeHtml(setDisplayName(det.set?.name||""))}</span><small>${escapeHtml(det.localId||"")}${det.set?.cardCount?.official?` / ${det.set.cardCount.official}`:""}</small></button>`).join("")}</div>`;
+    box.innerHTML=`<p class="image-picker-status">Toque na imagem certa para adicionar à coleção:${total>12?` Mostrando 12 de ${total} impressões — preencha o número para afinar.`:""}</p><div class="image-picker-grid">${withDet.map(({id,det})=>`<button type="button" class="image-picker-option" data-id="${escapeAttr(id)}"><img src="${escapeAttr(toPtImageUrl(det.image+"/high.webp"))}" alt="${escapeAttr(det.set?.name||"")}" loading="lazy"><span>${escapeHtml(setDisplayName(det.set?.name||""))}</span><small>${escapeHtml(det.localId||"")}${det.set?.cardCount?.official?` / ${det.set.cardCount.official}`:""}</small></button>`).join("")}</div>`;
     box.querySelectorAll(".image-picker-option").forEach(btn=>{
       btn.addEventListener("click",()=>{
         const chosen=withDet.find(x=>x.id===btn.dataset.id);
@@ -2236,7 +2263,7 @@ function renderScanQueue(){
   if(!scanQueue.length){list.innerHTML=`<div class="scan-queue-empty">Nenhuma carta escaneada ainda. Aponte a câmera para uma carta.</div>`;return}
   list.innerHTML=scanQueue.map((q,i)=>{
     const c=q.card;
-    const img=c.image?c.image+"/high.webp":"";
+    const img=c.image?toPtImageUrl(c.image+"/high.webp"):"";
     return `<div class="scan-queue-item" data-queue="${i}" tabindex="0" role="button" aria-label="Revisar ${escapeAttr(c.name)}">${img?`<img src="${escapeAttr(img)}" alt="" loading="lazy">`:`<span class="scan-queue-noimg">▧</span>`}<div class="scan-queue-info"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.set?.name||"Coleção não informada")} · ${escapeHtml(c.localId||"")}${q.qty>1?` · ${q.qty}x`:""}</span></div><button class="scan-queue-remove" type="button" data-remove-queue="${i}" aria-label="Remover ${escapeAttr(c.name)} da fila">×</button></div>`;
   }).join("");
 }
@@ -2263,7 +2290,7 @@ async function addAllQueued(){
     const parsedAdd=parseCardNumber(formatCardNumber(card)||card.localId||"");
     const addTotal=parsedAdd.total??setTotalOf(card);
     if(existing){existing.quantity+=q.qty;if(!existing.details&&cardDetails)existing.details=cardDetails;if(!existing.setTotal&&addTotal)existing.setTotal=addTotal;Object.assign(existing,quoteData)}
-    else collection.push({id:card.id,lang,name:card.name,setName:card.set?.name||"",localId:parsedAdd.localId,setTotal:addTotal??null,image:card.image?card.image+"/high.webp":"",quantity:q.qty,condition:"NM",addedAt:Date.now(),details:cardDetails,...quoteData});
+    else collection.push({id:card.id,lang,name:card.name,setName:card.set?.name||"",localId:parsedAdd.localId,setTotal:addTotal??null,image:card.image?toPtImageUrl(card.image+"/high.webp"):"",quantity:q.qty,condition:"NM",addedAt:Date.now(),details:cardDetails,...quoteData});
     added++;
   }
   scanQueue=[];renderScanQueue();
@@ -2526,7 +2553,7 @@ async function renderCandidates(ocrText,options={}){
   details.forEach(c=>{if(c.displayName)c.name=c.displayName});
   // Se o usuário parou a câmera/abriu outra leitura enquanto os detalhes carregavam, não sobrescreve.
   $("candidate-list").innerHTML=details.map((c,i)=>{
-    const img=c.image?c.image+"/high.webp":"";
+    const img=c.image?toPtImageUrl(c.image+"/high.webp"):"";
     return `<div class="candidate">${img?`<img class="zoomable" data-zoom="${escapeAttr(img)}" src="${escapeAttr(img)}" onerror="this.onerror=null;this.src='${escapeAttr(c.image+".png")}'" alt="">`:`<div class="candidate-noimg">▧</div>`}<div class="candidate-info"><strong>${escapeHtml(c.name)}</strong><span>${escapeHtml(c.set?.name||"Coleção não informada")} · ${escapeHtml(c.localId||"")}</span><span>${escapeHtml(c.rarity?trRarity(c.rarity):"Raridade não informada")}${c.numberMatch?" · Número compatível":""}</span></div><button class="secondary-btn" data-candidate="${i}">Selecionar</button></div>`}).join("");
   $("candidate-list").querySelectorAll("[data-candidate]").forEach(btn=>btn.addEventListener("click",()=>openAddDialog(details[Number(btn.dataset.candidate)])));
   $("candidate-list").querySelectorAll(".candidate img.zoomable").forEach(im=>im.addEventListener("click",()=>openZoom(im.dataset.zoom||im.src,im.alt||"")));
@@ -2541,7 +2568,7 @@ function openAddDialog(card,opts={}){
   // v40: carta manual pode trazer a foto da lista de não reconhecidas
   // (data URL — não recebe "/high.webp") ou não ter imagem nenhuma.
   const rawImage=card.image||"";
-  const image=rawImage.startsWith("data:")?rawImage:(rawImage?rawImage+"/high.webp":"");
+  const image=rawImage.startsWith("data:")?rawImage:(rawImage?toPtImageUrl(rawImage+"/high.webp"):"");
   const dialogImg=image?`<img class="zoomable" data-zoom="${escapeAttr(image)}" src="${escapeAttr(image)}"${rawImage.startsWith("data:")?"":` onerror="this.onerror=null;this.src='${escapeAttr(rawImage+".png")}'"`} alt="">`:`<div class="candidate-noimg">▧</div>`;
   const cardDetails=extractCardDetails(card);
   $("dialog-content").innerHTML=`<div class="dialog-card">${dialogImg}<div class="dialog-fields"><label>Nome<input id="edit-name" value="${escapeAttr(card.name||"")}"></label><label>Coleção<input id="edit-set" value="${escapeAttr(card.set?.name||"")}"></label><label>Número<input id="edit-number" value="${escapeAttr(formatCardNumber(card)||card.localId||"")}"></label><label>Quantidade<input id="edit-qty" type="number" min="1" value="1"></label><label>Conservação<select id="edit-condition">${["NM","LP","MP","HP","DM"].map(c=>`<option value="${c}">${escapeHtml(conditionLabel(c))}</option>`).join("")}</select></label></div></div>
@@ -2572,7 +2599,7 @@ function openAddDialog(card,opts={}){
     const addTotal=parsedAdd.total??setTotalOf(card);
     let addedItem=existing;
     if(existing){existing.quantity+=Math.max(1,Number($("edit-qty").value)||1);if(!existing.details&&cardDetails)existing.details=cardDetails;if(!existing.setTotal&&addTotal)existing.setTotal=addTotal;Object.assign(existing,quoteData)}
-    else{addedItem={id,lang:selectedLang,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:parsedAdd.localId,setTotal:addTotal??null,image:card.image?(card.image.startsWith("data:")?card.image:card.image+"/high.webp"):"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,addedAt:Date.now(),details:cardDetails,...quoteData};collection.push(addedItem)}
+    else{addedItem={id,lang:selectedLang,name:$("edit-name").value.trim(),setName:$("edit-set").value.trim(),localId:parsedAdd.localId,setTotal:addTotal??null,image:card.image?(card.image.startsWith("data:")?card.image:toPtImageUrl(card.image+"/high.webp")):"",quantity:Math.max(1,Number($("edit-qty").value)||1),condition:$("edit-condition").value,addedAt:Date.now(),details:cardDetails,...quoteData};collection.push(addedItem)}
     // v33: se a carta veio da fila de escaneadas, ela sai da fila ao ser adicionada.
     if(opts.queueIndex!=null){scanQueue.splice(opts.queueIndex,1);renderScanQueue()}
     // v39: se a carta veio da lista de não reconhecidas, ela sai de lá ao ser adicionada.

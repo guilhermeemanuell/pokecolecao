@@ -4,4 +4,4 @@
 // e pela checagem de atualização (que busca este arquivo sem cache).
 // O nome do cache do service worker, o chip do topo, o rodapé e o selo do
 // Admin são todos derivados daqui. Mantenha a linha no formato exato abaixo.
-const APP_VERSION = "v60";
+const APP_VERSION = "v61";
