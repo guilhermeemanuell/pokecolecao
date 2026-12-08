@@ -695,7 +695,8 @@ function itemKey(c){return `${c.id}|${c.lang||"pt-br"}|${c.condition||""}`}
 function tile(c){
   const img=c.image?`<img src="${escapeAttr(c.image)}" alt="${escapeAttr(c.name)}" loading="lazy">`:`<span class="tile-no-image">▧</span>`;
   const qty=(Number(c.quantity)||1)>1?`<span class="tile-qty-badge">×${Number(c.quantity)||1}</span>`:"";
-  return `<article class="card-tile" data-key="${escapeAttr(itemKey(c))}" tabindex="0" role="button" aria-label="Ver detalhes de ${escapeAttr(c.name)}"><div class="tile-image">${img}${qty}</div></article>`;
+  const fav=c.favorite?`<span class="tile-fav-badge" aria-label="Favorita">★</span>`:"";
+  return `<article class="card-tile" data-key="${escapeAttr(itemKey(c))}" tabindex="0" role="button" aria-label="Ver detalhes de ${escapeAttr(c.name)}"><div class="tile-image">${img}${qty}${fav}</div></article>`;
 }
 
 // v22 — Tradução e classificação das cartas -----------------------------------
@@ -1056,7 +1057,7 @@ function openItemDetails(item){
   const detailsHtml=d0?formatCardDetailsHtml(d0,item)
     :item.id&&!String(item.id).startsWith("manual-")?`<div id="details-loading" class="card-details"><p class="detail-note">Carregando características…</p></div>`
     :`<div class="card-details"><p class="detail-note">Os dados completos desta carta não estavam salvos (versão antiga ou importação sem detalhe). Os dados básicos acima continuam válidos.</p></div>`;
-  $("dialog-content").innerHTML=`<form method="dialog" class="dialog-top"><span>${escapeHtml(item.name)}</span><button class="icon-btn" aria-label="Fechar">✕</button></form>
+  $("dialog-content").innerHTML=`<form method="dialog" class="dialog-top"><span>${escapeHtml(item.name)}</span><button class="icon-btn details-fav-btn${item.favorite?" is-fav":""}" id="details-favorite" type="button" aria-label="${item.favorite?"Remover dos favoritos":"Favoritar"}">${item.favorite?"★":"☆"}</button><button class="icon-btn" aria-label="Fechar">✕</button></form>
   ${image?`<div class="details-hero"><img src="${escapeAttr(image)}" alt="${escapeAttr(item.name)}"><button class="secondary-btn details-zoom-btn" id="details-zoom" type="button">Ampliar imagem</button></div>`:""}
   <div class="details-price-hero"><span class="details-price-label">Preço de referência</span><span id="details-price-value" class="details-price-value">${detailsPriceHtml(item)}</span></div>
   <div id="details-body">${detailsHtml}</div>
@@ -1071,6 +1072,16 @@ function openItemDetails(item){
   dlg.showModal();
   $("close-details").onclick=()=>dlg.close();
   const zoomBtn=$("details-zoom");if(zoomBtn)zoomBtn.onclick=()=>openZoom(item.image,item.name);
+  // v49: favoritar. A estrela aparece no canto superior direito do tile e
+  // a carta entra no filtro "Favoritas".
+  $("details-favorite")?.addEventListener("click",e=>{
+    e.preventDefault();
+    item.favorite=!item.favorite;
+    saveCollection();
+    const b=$("details-favorite");
+    if(b){b.textContent=item.favorite?"★":"☆";b.classList.toggle("is-fav",!!item.favorite);b.setAttribute("aria-label",item.favorite?"Remover dos favoritos":"Favoritar")}
+    showToast(item.favorite?"Adicionada aos favoritos.":"Removida dos favoritos.");
+  });
   $("details-quote").onclick=async()=>{
     const box=$("details-quote-box");if(box)box.classList.remove("hidden");
     selectedMypPrice=null;
@@ -1234,6 +1245,10 @@ function renderCollectionFilter(){
   const sel=$("collection-filter");if(!sel)return;
   const prev=sel.value||"default";
   const hasType={},hasSub={},hasRarity={};
+  // v49: "Favoritas" logo depois de "Padrão"; coleções por último, em
+  // ordem alfabética (só as que têm carta cadastrada).
+  const hasFavorite=collection.some(c=>c.favorite);
+  const setNames=[...new Set(collection.map(c=>(c.setName||"").trim()).filter(Boolean))].sort((a,b)=>nameCompare(a,b));
   for(const c of collection){
     const k=classifyCard(c);
     if(k&&k.kind==="pokemon"){
@@ -1253,10 +1268,12 @@ function renderCollectionFilter(){
     if(RARITY_FILTERS.some(([v])=>v===rk))hasRarity[rk]=true;
   }
   const defs=[["default","Padrão"],
+    ...(hasFavorite?[["favorites","Favoritas"]]:[]),
     ...TYPE_GROUPS.map(g=>[g.key,g.label]),
     ["basic","Básicos"],["stage1","Estágio 1"],["stage2","Estágio 2"],["special","Mecânicas Especiais"],
-    ...RARITY_FILTERS];
-  const avail=defs.filter(([v])=>v==="default"||hasType[v]||hasSub[v]||hasRarity[v]);
+    ...RARITY_FILTERS,
+    ...setNames.map(n=>[`set:${n}`,n])];
+  const avail=defs.filter(([v])=>v==="default"||v==="favorites"||v.startsWith("set:")||hasType[v]||hasSub[v]||hasRarity[v]);
   sel.innerHTML=avail.map(([v,l])=>`<option value="${escapeAttr(v)}">${escapeHtml(l)}</option>`).join("");
   sel.value=avail.some(([v])=>v===prev)?prev:"default";
 }
@@ -1276,6 +1293,10 @@ function renderCollection(){
   renderCollectionFilter();
   const mode=$("collection-filter")?.value||"default";
   const match=c=>{
+    // v49: favoritas e coleções. A coleção usa o nome exato da coleção
+    // (setName); a ordenação continua a padrão (renderGroupedCollection).
+    if(mode==="favorites")return !!c.favorite;
+    if(mode.startsWith("set:"))return (c.setName||"").trim()===mode.slice(4);
     // Raridade: vale para qualquer carta com details.rarity (Pokémon,
     // Treinador e Energia), não só Pokémon.
     if(RARITY_FILTERS.some(([v])=>v===mode))return rarityKey(c)===mode;
@@ -2465,6 +2486,9 @@ function combineSyncEntries(a,b){
   const base=betterSyncEntry(a,b)?a:b;
   const other=base===a?b:a;
   const out={...base};
+  // v49: favoritar é aditivo na mesclagem — se um dos lados favoritou a
+  // carta, a mesclada continua favoritada.
+  if(a.favorite||b.favorite)out.favorite=true;
   const ap=Number(a.priceUpdatedAt)||0,bp=Number(b.priceUpdatedAt)||0;
   const priceSrc=bp>ap?b:a;
   ["referencePrice","referenceAvgPrice","priceSource","mypInternalCode","mypCardCode","mypEditionCode","priceUpdatedAt"].forEach(f=>{if(priceSrc[f]!==undefined)out[f]=priceSrc[f]});

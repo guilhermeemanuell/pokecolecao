@@ -164,6 +164,11 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 .tile-image{position:relative;height:auto;aspect-ratio:600/825;overflow:hidden;background:#f7f8fa;display:block;padding:0}
 .tile-image img{display:block;width:100%;height:100%;object-fit:contain;cursor:pointer}
 .tile-qty-badge{position:absolute;right:8px;bottom:8px;background:#111827d9;color:#ffffff;font-size:11px;font-weight:700;padding:4px 8px;border-radius:999px;pointer-events:none}
+/* v49: estrela da carta favoritada no canto superior direito do tile. */
+.tile-fav-badge{position:absolute;top:6px;right:6px;font-size:20px;line-height:1;color:#f59e0b;text-shadow:0 1px 3px rgba(0,0,0,.55);pointer-events:none}
+/* v49: botão de favoritar na ficha (ao lado do fechar). */
+.details-fav-btn{font-size:18px;line-height:1}
+.details-fav-btn.is-fav{color:#f59e0b}
 .tile-no-image{font-size:38px;color:#9ca3af}
 .tile-info{padding:12px;flex:1 1 auto;position:relative;z-index:1;background:#ffffff;min-width:0}
 .tile-info strong{font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
