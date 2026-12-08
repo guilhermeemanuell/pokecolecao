@@ -286,8 +286,11 @@ function buildCsvCatalogIndex(cards){
   }
   const byName=new Map();
   for(const e of byId.values()){
-    for(const n of e.names.values()){
-      const k=normalize(n);if(!k)continue;
+    // v53: a mesma carta em EN e pt-BR tem o mesmo nome normalizado —
+    // sem dedupar, ela entrava 2x na lista daquele nome (Exeggcute 001
+    // tinha 11 candidatas em vez de 9) e empurrava a certa para baixo.
+    const keys=new Set([...e.names.values()].map(n=>normalize(n)).filter(Boolean));
+    for(const k of keys){
       if(!byName.has(k))byName.set(k,[]);
       byName.get(k).push(e);
     }
@@ -417,12 +420,24 @@ async function pickCsvEntry(entries,row,nameScore){
   // consultado e a que tiver o total igual ao informado é preferida.
   if(!row.setName&&total==null)return {entry:sorted[0],nameScore,numberMatch,setMismatch:false,ambiguous:sorted.length>1,totalMatch:false};
   let totalOnly=null,setOnly=null;
-  for(const e of sorted.slice(0,5)){
+  // v53: checa TODAS as candidatas com o número, não só as 5 primeiras.
+  // Exeggcute 001 tem 9 impressões com esse número; a certa (Prismatic
+  // Evolutions, 001/131, sv08.5-001) era a 7ª em ordem de id, fora das 5
+  // primeiras — nunca era conferida, e o sistema aplicava a 1ª da lista
+  // (30th-001), então "Atualizar imagem" reaplicava a imagem errada e
+  // parecia não fazer nada. O detalhe de cada candidata é consultado até
+  // achar o total/coleção; sem número, o pool é o nome inteiro, mas o
+  // retorno antecipado acima já cobre o caso sem coleção e sem total.
+  for(const e of sorted){
     const det=await fetchCardDetail(API_EN,e.id);
     if(!det)continue;
     const detTotal=det.set?.printedTotal??det.set?.cardCount?.official;
     const totalMatch=total!=null&&Number(detTotal)===Number(total);
-    const setMatch=!!row.setName&&normalize(det.set?.name||"")===normalize(row.setName);
+    // v53: a coleção digitada pode estar em português — compara também
+    // com a forma em inglês (ex.: "Evoluções Prismáticas" = "Prismatic
+    // Evolutions"). Sem isso, Exeggcute 001/131 caía no total 131 de
+    // outra coleção (Forbidden Light, também com 131 cartas).
+    const setMatch=!!row.setName&&(normalize(det.set?.name||"")===normalize(row.setName)||normalize(det.set?.name||"")===normalize(setNameEn(row.setName)));
     if(totalMatch&&(!row.setName||setMatch))return {entry:e,nameScore,numberMatch:!!(row.localId&&e.localIds.has(stripZeros(row.localId))),setMismatch:false,ambiguous:false,totalMatch:true};
     if(totalMatch&&!totalOnly)totalOnly=e;
     if(setMatch&&!setOnly)setOnly=e;
@@ -1279,6 +1294,12 @@ const SET_PT={
   "Evolving Skies":"Céus em Evolução"
 };
 function setDisplayName(stored){return SET_PT[stored]||stored}
+// v53: o usuário digita a coleção em português ("Evoluções Prismáticas"),
+// mas o catálogo traz o nome em inglês ("Prismatic Evolutions"). Converte
+// o nome digitado para o inglês antes de comparar na busca. Chaves
+// normalizadas (sem acento/maiúscula) para aceitar "Evolucoes" também.
+const SET_EN=Object.fromEntries(Object.entries(SET_PT).map(([en,pt])=>[normalize(pt),en]));
+function setNameEn(stored){return SET_EN[normalize(stored||"")]||stored}
 function renderCollectionFilter(){
   const sel=$("collection-filter");if(!sel)return;
   const prev=sel.value||"default";
