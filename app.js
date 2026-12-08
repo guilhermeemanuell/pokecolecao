@@ -750,7 +750,7 @@ function navigate(page){
 }
 document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
 
-function renderAll(){renderStats();renderCollection();renderValue();initHoloCards()}
+function renderAll(){renderStats();renderCollection();renderValue()}
 // v31: a tela de início foi removida — os cartões de resumo dela (Cartas
 // cadastradas, Valor estimado, Cartas diferentes) saíram junto. O
 // renderStats agora só atualiza o subtítulo da Coleção; o resumo de
@@ -1651,6 +1651,8 @@ function renderCollectionFilter(){
   const hasFavorite=collection.some(c=>c.favorite);
   // v50: "Cartas repetidas" — só aparece quando há carta com 2+ unidades.
   const hasDuplicates=collection.some(c=>(Number(c.quantity)||1)>=2);
+  // v69: "Brilhantes" — só aparece quando há carta foil ou reverse foil.
+  const hasShiny=collection.some(c=>normalizeFinish(c.finish)!=="normal");
   // v51: as coleções são ordenadas e exibidas pelo nome em português.
   const setNames=[...new Set(collection.map(c=>(c.setName||"").trim()).filter(Boolean))].sort((a,b)=>nameCompare(setDisplayName(a),setDisplayName(b)));
   for(const c of collection){
@@ -1674,11 +1676,12 @@ function renderCollectionFilter(){
   const defs=[["default","Padrão"],
     ...(hasFavorite?[["favorites","Favoritas"]]:[]),
     ...(hasDuplicates?[["duplicates","Cartas repetidas"]]:[]),
+    ...(hasShiny?[["shiny","Brilhantes"]]:[]),
     ...TYPE_GROUPS.map(g=>[g.key,g.label]),
     ["basic","Básicos"],["stage1","Estágio 1"],["stage2","Estágio 2"],["special","Mecânicas Especiais"],
     ...RARITY_FILTERS,
     ...setNames.map(n=>[`set:${n}`,setDisplayName(n)])];
-  const avail=defs.filter(([v])=>v==="default"||v==="favorites"||v==="duplicates"||v.startsWith("set:")||hasType[v]||hasSub[v]||hasRarity[v]);
+  const avail=defs.filter(([v])=>v==="default"||v==="favorites"||v==="duplicates"||v==="shiny"||v.startsWith("set:")||hasType[v]||hasSub[v]||hasRarity[v]);
   sel.innerHTML=avail.map(([v,l])=>`<option value="${escapeAttr(v)}">${escapeHtml(l)}</option>`).join("");
   sel.value=avail.some(([v])=>v===prev)?prev:"default";
 }
@@ -1703,6 +1706,8 @@ function renderCollection(){
     if(mode==="favorites")return !!c.favorite;
     // v50: repetidas — 2 unidades ou mais da mesma carta.
     if(mode==="duplicates")return (Number(c.quantity)||1)>=2;
+    // v69: brilhantes — foil ou reverse foil.
+    if(mode==="shiny")return normalizeFinish(c.finish)!=="normal";
     if(mode.startsWith("set:"))return (c.setName||"").trim()===mode.slice(4);
     // Raridade: vale para qualquer carta com details.rarity (Pokémon,
     // Treinador e Energia), não só Pokémon.
@@ -1742,6 +1747,11 @@ function renderCollection(){
   $("collection-grid").innerHTML=items.length?renderGroupedCollection(items):`<div class="empty-state"><div class="empty-icon">▧</div><strong>${collection.length?"Nenhum resultado":"Nenhuma carta por enquanto"}</strong><span>${collection.length?"Ajuste a busca ou o filtro.":"Use o leitor para começar seu inventário."}</span></div>`;
   // v57: a seção de cartas não encontradas só aparece no filtro Padrão.
   renderUnrecognizedSection();
+  // v69: o holo é ligado aqui (e não só no renderAll), porque o filtro, a
+  // busca e a troca de aba redesenham a grade chamando renderCollection()
+  // direto. Sem isso o recorte (--recorte/--anel) nunca era calculado e o
+  // arco-íris cobria a carta inteira — igual ao efeito antigo da v65.
+  initHoloCards();
   if(collection.some(needsBackfill))backfillDetails();
 }
 function setQuantity(key,value){
