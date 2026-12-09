@@ -854,6 +854,33 @@ async function resolveVitrineTypes(cards){
     }));
   }
 }
+// v80: dedupe por nome+coleção+número (a identidade da carta) e soma as
+// quantidades. A coleção pode ter a mesma carta em mais de uma entrada
+// (condições ou idiomas diferentes, nome em PT e em EN), e sem dedupar
+// as repetidas entravam na conta de cartas diferentes — e apareciam duas
+// vezes na grade. Usado pela Vitrine e pelo subtítulo da Coleção.
+function dedupeCards(items){
+  const byKey=new Map();
+  items.forEach(c=>{
+    if(!c) return;
+    const k=`${normalize(c.name||"")}|${normalize(c.setName||"")}|${stripZeros(c.localId||"")}`;
+    const q=Math.max(1,Number(c.quantity)||1);
+    const prev=byKey.get(k);
+    if(prev){
+      prev.quantity=(prev.quantity||0)+q;
+      if(!prev.image&&c.image)prev.image=c.image;
+      if(prev.kind==null&&c.kind){prev.kind=c.kind;prev.type=c.type}
+      return;
+    }
+    byKey.set(k,{...c,quantity:q});
+  });
+  return [...byKey.values()];
+}
+function countDistinctCards(items){
+  const deduped=dedupeCards(items);
+  const total=deduped.reduce((s,c)=>s+Math.max(1,Number(c.quantity)||1),0);
+  return {distinct:deduped.length,total};
+}
 async function renderVitrine(){
   const grid=$("vitrine-grid"),status=$("vitrine-status"),link=$("vitrine-link");
   if(link) link.value=location.href.split("#")[0]+"#vitrine";
@@ -869,11 +896,15 @@ async function renderVitrine(){
     grid.innerHTML=`<div class="empty-state"><div class="empty-icon">◉</div><strong>Vitrine ainda sem cartas</strong><span>Exporte a coleção em Administração → exportar collection.json e envie o arquivo data/collection.json ao GitHub.</span></div>`;
     return;
   }
-  const cards=(Array.isArray(data)?data:[]).filter(c=>c&&!c._exemplo);
-  if(!cards.length){
+  const raw=(Array.isArray(data)?data:[]).filter(c=>c&&!c._exemplo);
+  if(!raw.length){
     grid.innerHTML=`<div class="empty-state"><div class="empty-icon">◉</div><strong>Vitrine ainda com os exemplos</strong><span>O arquivo data/collection.json ainda tem só as 2 cartas de exemplo. Exporte a coleção real em Administração → exportar collection.json e envie o arquivo ao GitHub.</span></div>`;
     return;
   }
+  // v80: dedupe por nome+coleção+número antes de resolver imagens/tipos,
+  // para as repetidas não entrarem na conta de diferentes nem aparecerem
+  // duas vezes na grade.
+  const cards=dedupeCards(raw);
   // v76: preenche as imagens que não vieram no collection.json (exportações
   // antigas) buscando a lista de cartas de cada coleção no TCGdex.
   await resolveVitrineImages(cards);
@@ -889,8 +920,8 @@ async function renderVitrine(){
     for(let i=0;i<3;i++){if(ka[i]!==kb[i])return ka[i]-kb[i]}
     return nameCompare(a.name,b.name)||nameCompare(a.setName,b.setName)||nameCompare(a.localId,b.localId);
   });
-  const totalQty=cards.reduce((s,c)=>s+Math.max(1,Number(c.quantity)||1),0);
-  if(status) status.textContent=`${cards.length} ${cards.length===1?"carta diferente":"cartas diferentes"} · ${totalQty} ${totalQty===1?"unidade":"unidades"} no total`;
+  const total=cards.reduce((s,c)=>s+Math.max(1,Number(c.quantity)||1),0);
+  if(status) status.textContent=`${cards.length} ${cards.length===1?"carta diferente":"cartas diferentes"} · ${total} ${total===1?"unidade":"unidades"} no total`;
   const groups=[];
   cards.forEach(c=>{
     const key=vitrineHierarchyKey(c).join("|");
@@ -914,11 +945,12 @@ function renderAll(){renderStats();renderCollection();renderValue()}
 // renderStats agora só atualiza o subtítulo da Coleção; o resumo de
 // valores vive na tela de Valorização (renderValue).
 function renderStats(){
-  // v55/v70: o subtítulo conta cartas DIFERENTES, não unidades — uma
-  // carta 3x conta como 1 carta, não 3. Os filtros também contam só
-  // diferentes (ver renderCollection).
-  const count=collection.length;
-  $("collection-subtitle").textContent=`${count} ${count===1?"carta":"cartas"} na sua coleção`;
+  // v80: o subtítulo mostra cartas diferentes e unidades no total — uma
+  // carta 3x conta como 1 diferente. A coleção pode ter a mesma carta em
+  // mais de uma entrada (condições ou idiomas diferentes), então dedupa
+  // por nome+coleção+número antes de contar.
+  const {distinct,total}=countDistinctCards(collection);
+  $("collection-subtitle").textContent=`${distinct} ${distinct===1?"carta diferente":"cartas diferentes"} · ${total} ${total===1?"unidade":"unidades"} no total`;
 }
 function itemKey(c){return `${c.id}|${c.lang||"pt-br"}|${c.condition||""}`}
 // v29: o tile da Coleção mostra praticamente só a imagem da carta. Nome,

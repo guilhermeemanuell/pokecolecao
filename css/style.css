@@ -561,7 +561,7 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
    e a coleção abaixo da imagem (quem recebe o link não conhece as cartas)
    e é só leitura: não abre a ficha nem edita nada. */
 .vitrine-share{margin-bottom:18px}
-.vitrine-link-row{display:flex;gap:10px;align-items:center;margin-top:10px}
+.vitrine-link-row{display:flex;gap:10px;align-items:center}
 .vitrine-link-row .search-input{flex:1;min-width:0}
 .vitrine-tile{background:#fff;border:1px solid var(--line);border-radius:15px;overflow:hidden;display:flex;flex-direction:column}
 .vitrine-img{position:relative;aspect-ratio:600/825;background:#f7f8fa}
@@ -575,9 +575,12 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 /* v78: na Vitrine o conteúdo fica centralizado (máx. 1200px, bom para
    telas 1366x768) e a marca no topo volta a aparecer, à direita, como
    link para a home — no lugar do botão "Voltar", removido. */
+/* v80: sem o título da seção na Vitrine, o cabeçalho fica mais próximo
+   do campo de copiar o link. */
 body.vitrine-mode .sidebar{display:none}
 body.vitrine-mode .main-content{margin-left:auto;margin-right:auto;width:100%;max-width:1200px}
 body.vitrine-mode .mobile-nav{display:none}
+body.vitrine-mode .topbar{margin-bottom:20px}
 .topbar-brand{display:none;padding:0}
 body.vitrine-mode .topbar-brand{display:flex}
 .vitrine-group-title{font-size:16px;font-weight:750;color:#111827;margin:20px 0 12px}
