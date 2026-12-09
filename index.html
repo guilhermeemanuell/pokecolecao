@@ -21,6 +21,7 @@
         <button class="nav-item active" data-page="collection"><span>▤</span> Minha coleção</button>
         <button class="nav-item" data-page="scanner"><span>⌗</span> Leitor de cartas</button>
         <button class="nav-item" data-page="value"><span>↗</span> Valorização</button>
+        <button class="nav-item" data-page="vitrine"><span>◉</span> Vitrine</button>
         <button class="nav-item" data-page="admin"><span>⚙</span> Administração</button>
       </nav>
       <div class="sidebar-bottom">
@@ -108,6 +109,19 @@
         <div class="section-heading"><div><h3>Valor por carta</h3><p>Preço de referência × quantidade</p></div></div>
         <div id="value-list" class="value-list"></div>
         <p class="hint value-note">Cotações do MYP Cards ou informadas manualmente, referentes a cartas avulsas não graduadas. Os valores não refletem a condição específica (NM, LP, MP, HP ou DM) da sua carta física e podem mudar com o mercado. Nenhum preço fictício é exibido: sem cotação, a carta entra como “Sem cotação” e não soma no total. Fonte: <a href="https://mypcards.com" target="_blank" rel="noopener">MYP Cards ↗</a></p>
+      </section>
+
+      <section class="page" id="page-vitrine">
+        <div class="section-heading"><div><h3>Vitrine da coleção</h3><p id="vitrine-subtitle">Espelho público das suas cartas — compartilhe o link.</p></div></div>
+        <div class="vitrine-share">
+          <p class="hint">Esta aba mostra as cartas do arquivo <code>data/collection.json</code> do repositório — o mesmo que alimenta os preços. Para atualizar o espelho, exporte a coleção em Administração → exportar <code>collection.json</code> e envie o arquivo ao GitHub. Qualquer pessoa com o link vê as cartas, sem precisar de login.</p>
+          <div class="vitrine-link-row">
+            <input id="vitrine-link" class="search-input" readonly value="" aria-label="Link da vitrine">
+            <button id="vitrine-copy-link" class="primary-btn" type="button">Copiar link</button>
+          </div>
+          <p class="hint" id="vitrine-status" aria-live="polite"></p>
+        </div>
+        <div id="vitrine-grid"></div>
       </section>
 
       <section class="page" id="page-admin">
@@ -266,6 +280,7 @@
     <button class="active" data-page="collection"><span>▤</span>Coleção</button>
     <button data-page="scanner"><span>⌗</span>Leitor</button>
     <button data-page="value"><span>↗</span>Valor</button>
+    <button data-page="vitrine"><span>◉</span>Vitrine</button>
     <button data-page="admin"><span>⚙</span>Admin</button>
   </nav>
 

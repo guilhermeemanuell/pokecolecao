@@ -162,9 +162,16 @@ function exportCollection(){
   collection.forEach(c=>{
     const k=`${c.id||""}|${normalize(c.name||"")}|${stripZeros(c.localId||"")}`;
     const manual=manualPriceOf(c);
+    const q=Math.max(1,Number(c.quantity)||1);
     const prev=byKey.get(k);
-    if(prev){if(prev.manualPrice==null&&manual!=null)prev.manualPrice=manual;return}
-    byKey.set(k,{id:c.id||"",name:c.name||"",localId:c.localId||"",setTotal:c.setTotal??null,setName:c.setName||"",lang:c.lang||"pt-br",manualPrice:manual});
+    // v75: a quantidade vai no collection.json (somada quando a mesma carta
+    // aparece mais de uma vez) para a aba Vitrine mostrar ×N, e a imagem
+    // (só URL http do TCGdex — foto data: não vai para o arquivo público)
+    // para a Vitrine mostrar a carta sem precisar adivinhar a URL. O robô
+    // de preços ignora esses campos.
+    const img=(c.image&&String(c.image).startsWith("http"))?c.image:"";
+    if(prev){prev.quantity=(prev.quantity||0)+q;if(!prev.image&&img)prev.image=img;if(prev.manualPrice==null&&manual!=null)prev.manualPrice=manual;return}
+    byKey.set(k,{id:c.id||"",name:c.name||"",localId:c.localId||"",setTotal:c.setTotal??null,setName:c.setName||"",lang:c.lang||"pt-br",quantity:q,image:img,manualPrice:manual});
   });
   const data=[...byKey.values()];
   const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
@@ -721,13 +728,59 @@ async function requestMyp(url,options={}){
 function navigate(page){
   document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===`page-${page}`));
   document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
-  const titles={collection:"Minha coleção",scanner:"Leitor de cartas",value:"Valorização",admin:"Administração"};
+  const titles={collection:"Minha coleção",scanner:"Leitor de cartas",value:"Valorização",vitrine:"Vitrine",admin:"Administração"};
   $("page-title").textContent=titles[page]||"PokéColeção";
   if(page==="collection") renderCollection();
   if(page==="value"){renderValue();maybeAutoQuoteUnquoted()}
+  if(page==="vitrine") renderVitrine();
   if(page==="admin") refreshAdminFields();
+  // v75: o link da vitrine usa #vitrine — ao abrir o app com esse hash, ele
+  // cai direto na vitrine. Ao sair da vitrine, o hash é removido.
+  try{
+    if(page==="vitrine") history.replaceState(null,"","#vitrine");
+    else if(location.hash==="#vitrine") history.replaceState(null,"",location.pathname+location.search);
+  }catch(e){}
 }
 document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
+
+// v75: Vitrine — espelho público da coleção para compartilhar o link.
+// Lê data/collection.json (o mesmo arquivo que alimenta os preços), que é
+// público no GitHub Pages. O espelho só muda quando o usuário exporta a
+// coleção real e envia o arquivo ao GitHub — não é ao vivo. A imagem vem
+// no próprio collection.json (exportada pelo app); o fallback automático
+// para inglês, quando a carta não tem imagem PT, é o mesmo do resto do app.
+async function renderVitrine(){
+  const grid=$("vitrine-grid"),status=$("vitrine-status"),link=$("vitrine-link");
+  if(link) link.value=location.href.split("#")[0]+"#vitrine";
+  if(!grid) return;
+  grid.innerHTML=`<div class="empty-state"><div class="empty-icon">◉</div><strong>Carregando vitrine...</strong></div>`;
+  if(status) status.textContent="";
+  let data;
+  try{
+    const res=await fetch("./data/collection.json",{cache:"no-cache"});
+    if(!res.ok) throw new Error("HTTP "+res.status);
+    data=await res.json();
+  }catch(e){
+    grid.innerHTML=`<div class="empty-state"><div class="empty-icon">◉</div><strong>Vitrine ainda sem cartas</strong><span>Exporte a coleção em Administração → exportar collection.json e envie o arquivo data/collection.json ao GitHub.</span></div>`;
+    return;
+  }
+  const cards=(Array.isArray(data)?data:[]).filter(c=>c&&!c._exemplo);
+  if(!cards.length){
+    grid.innerHTML=`<div class="empty-state"><div class="empty-icon">◉</div><strong>Vitrine ainda com os exemplos</strong><span>O arquivo data/collection.json ainda tem só as 2 cartas de exemplo. Exporte a coleção real em Administração → exportar collection.json e envie o arquivo ao GitHub.</span></div>`;
+    return;
+  }
+  cards.sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""),"pt-BR",{numeric:true}));
+  const totalQty=cards.reduce((s,c)=>s+Math.max(1,Number(c.quantity)||1),0);
+  if(status) status.textContent=`${cards.length} ${cards.length===1?"carta diferente":"cartas diferentes"} · ${totalQty} ${totalQty===1?"unidade":"unidades"} no total · atualizado quando você exportar o collection.json`;
+  grid.innerHTML=`<div class="card-grid">${cards.map(c=>{
+    const img=String(c.image||"").startsWith("http")?c.image:"";
+    const q=Math.max(1,Number(c.quantity)||1);
+    const set=setDisplayName(c.setName||"");
+    const num=c.localId?`nº ${String(c.localId).replace(/^0+(?=\d)/,"")}${c.setTotal?` / ${c.setTotal}`:""}`:"";
+    const meta=[set,num].filter(Boolean).join(" · ");
+    return `<article class="vitrine-tile"><div class="vitrine-img">${img?`<img src="${escapeAttr(img)}" alt="${escapeAttr(c.name||"")}" loading="lazy">`:`<span class="vitrine-noimg">${escapeHtml(c.name||"")}</span>`}${q>1?`<span class="tile-qty-badge">×${q}</span>`:""}</div><div class="vitrine-info"><strong>${escapeHtml(c.name||"")}</strong>${meta?`<span>${escapeHtml(meta)}</span>`:""}</div></article>`;
+  }).join("")}</div>`;
+}
 
 function renderAll(){renderStats();renderCollection();renderValue()}
 // v31: a tela de início foi removida — os cartões de resumo dela (Cartas
@@ -3233,10 +3286,19 @@ function initAdmin(){
 }
 
 renderAll();
+// v75: abrir direto na vitrine quando o link tem #vitrine.
+if(location.hash==="#vitrine") navigate("vitrine");
 updateMypCounter();
 refreshGhPricesIfStale(true);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshGhPricesIfStale(false)});
 $("export-collection")?.addEventListener("click",exportCollection);
+// v75: copiar o link da vitrine.
+$("vitrine-copy-link")?.addEventListener("click",async()=>{
+  const link=$("vitrine-link");
+  const url=link?.value||location.href.split("#")[0]+"#vitrine";
+  try{await navigator.clipboard.writeText(url);showToast("Link da vitrine copiado.")}
+  catch(e){if(link){link.focus();link.select();}showToast("Selecione o link e copie manualmente.");}
+});
 $("import-csv")?.addEventListener("click",()=>$("csv-import-file")?.click());
 $("csv-import-file")?.addEventListener("change",async e=>{const f=e.target.files?.[0];e.target.value="";if(f)await handleCsvFile(f)});
 initAdmin();
