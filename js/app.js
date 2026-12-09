@@ -749,6 +749,49 @@ document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",(
 // coleção real e envia o arquivo ao GitHub — não é ao vivo. A imagem vem
 // no próprio collection.json (exportada pelo app); o fallback automático
 // para inglês, quando a carta não tem imagem PT, é o mesmo do resto do app.
+// v76: cache de imagens por coleção (setId -> Map localId->url PT) para a
+// Vitrine resolver imagens que não vieram no collection.json (exportações
+// antigas não tinham o campo image). A URL da imagem inclui a série, que
+// não dá para deduzir do id da carta — por isso a Vitrine busca a lista
+// de cartas da coleção no TCGdex, uma vez por coleção, e preenche as
+// imagens que faltam. Cartas com image no JSON não disparam nenhuma busca.
+const vitrineSetImages=new Map();
+async function vitrineSetImageMap(setId){
+  if(vitrineSetImages.has(setId)) return vitrineSetImages.get(setId);
+  const p=(async()=>{
+    try{
+      const res=await fetch(`${API_EN}/sets/${encodeURIComponent(setId)}`);
+      if(!res.ok) return null;
+      const set=await res.json();
+      const map=new Map();
+      (set.cards||[]).forEach(c=>{
+        if(c&&c.localId&&c.image) map.set(String(c.localId).replace(/^0+(?=\d)/,""),toPtImageUrl(c.image)+"/high.webp");
+      });
+      return map;
+    }catch(e){return null}
+  })();
+  vitrineSetImages.set(setId,p);
+  return p;
+}
+async function resolveVitrineImages(cards){
+  const bySet=new Map();
+  cards.forEach(c=>{
+    if(c.image) return;
+    const id=String(c.id||"").trim();
+    const m=id.match(/^(.+)-([A-Za-z0-9]+)$/);
+    if(!m) return;
+    if(!bySet.has(m[1])) bySet.set(m[1],[]);
+    bySet.get(m[1]).push(c);
+  });
+  await Promise.allSettled([...bySet.entries()].map(async([setId,list])=>{
+    const map=await vitrineSetImageMap(setId);
+    if(!map) return;
+    list.forEach(c=>{
+      const url=map.get(String(c.localId||"").replace(/^0+(?=\d)/,""));
+      if(url) c.image=url;
+    });
+  }));
+}
 async function renderVitrine(){
   const grid=$("vitrine-grid"),status=$("vitrine-status"),link=$("vitrine-link");
   if(link) link.value=location.href.split("#")[0]+"#vitrine";
@@ -769,6 +812,9 @@ async function renderVitrine(){
     grid.innerHTML=`<div class="empty-state"><div class="empty-icon">◉</div><strong>Vitrine ainda com os exemplos</strong><span>O arquivo data/collection.json ainda tem só as 2 cartas de exemplo. Exporte a coleção real em Administração → exportar collection.json e envie o arquivo ao GitHub.</span></div>`;
     return;
   }
+  // v76: preenche as imagens que não vieram no collection.json (exportações
+  // antigas) buscando a lista de cartas de cada coleção no TCGdex.
+  await resolveVitrineImages(cards);
   cards.sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""),"pt-BR",{numeric:true}));
   const totalQty=cards.reduce((s,c)=>s+Math.max(1,Number(c.quantity)||1),0);
   if(status) status.textContent=`${cards.length} ${cards.length===1?"carta diferente":"cartas diferentes"} · ${totalQty} ${totalQty===1?"unidade":"unidades"} no total · atualizado quando você exportar o collection.json`;
