@@ -135,6 +135,11 @@
             <p class="hint" id="gh-device-status" aria-live="polite"></p>
             <label class="switch-row"><input type="checkbox" id="auto-sync-toggle" checked> <span><strong>Sincronização automática</strong><span class="field-hint">Desligue para voltar ao modo manual — os botões “Sincronizar agora”, “Enviar” e “Baixar” continuam funcionando.</span></span></label>
             <p class="hint" id="auto-sync-status" aria-live="polite"></p>
+            <label class="switch-row"><input type="checkbox" id="vitrine-auto-toggle" checked> <span><strong>Vitrine automática</strong><span class="field-hint">Depois de cada alteração, o arquivo data/collection.json do repositório do GitHub Pages é atualizado sozinho com a coleção — a Vitrine passa a mostrar as cartas novas sem exportar e enviar manualmente. Usa a mesma chave de acesso da sincronização.</span></span></label>
+            <p class="hint" id="vitrine-auto-status" aria-live="polite"></p>
+            <div class="admin-actions">
+              <button class="secondary-btn" id="admin-vitrine-update" type="button">Atualizar Vitrine agora</button>
+            </div>
             <div class="admin-fields">
               <label>Chave de acesso do GitHub (token fino)<input id="gh-token" type="password" autocomplete="off" placeholder="github_pat_..."><span class="field-hint">Só vai para o GitHub. Nunca aparece inteira na tela.</span></label>
               <div class="admin-row"><button class="secondary-btn" id="gh-token-toggle" type="button">Mostrar</button><button class="text-btn" id="admin-gh-clear-token" type="button">Apagar chave</button></div>

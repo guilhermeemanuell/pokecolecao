@@ -156,8 +156,10 @@ function manualPriceOf(c){
   const n=Number(c.referencePrice);
   return c.referencePrice!==null&&c.referencePrice!==""&&Number.isFinite(n)?n:null;
 }
-function exportCollection(){
-  if(!collection.length){showToast("Nenhuma carta na coleção para exportar.");return}
+// v81: monta o conteúdo do data/collection.json (o espelho público da
+// Vitrine) — as cartas dedupadas, com quantidade, imagem e classificação.
+// Usado pela exportação manual e pela atualização automática da Vitrine.
+function buildVitrineExport(){
   const byKey=new Map();
   collection.forEach(c=>{
     const k=`${c.id||""}|${normalize(c.name||"")}|${stripZeros(c.localId||"")}`;
@@ -178,7 +180,11 @@ function exportCollection(){
     if(prev){prev.quantity=(prev.quantity||0)+q;if(!prev.image&&img)prev.image=img;if(prev.kind==null&&kind){prev.kind=kind;prev.type=type}if(prev.manualPrice==null&&manual!=null)prev.manualPrice=manual;return}
     byKey.set(k,{id:c.id||"",name:c.name||"",localId:c.localId||"",setTotal:c.setTotal??null,setName:c.setName||"",lang:c.lang||"pt-br",quantity:q,image:img,kind,type,manualPrice:manual});
   });
-  const data=[...byKey.values()];
+  return [...byKey.values()];
+}
+function exportCollection(){
+  if(!collection.length){showToast("Nenhuma carta na coleção para exportar.");return}
+  const data=buildVitrineExport();
   const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
   const url=URL.createObjectURL(blob);
   const a=document.createElement("a");a.href=url;a.download="collection.json";document.body.appendChild(a);a.click();a.remove();
@@ -705,7 +711,7 @@ function migrateCollectionItems(list){
   return list;
 }
 function loadCollection(){try{const list=JSON.parse(localStorage.getItem(DB_KEY)||"[]");return migrateCollectionItems(list)}catch{return []}}
-function saveCollection(){localStorage.setItem(DB_KEY,JSON.stringify(collection));if(!window.__pokesyncApplying){try{localStorage.setItem(LOCAL_DIRTY_KEY,String(Date.now()))}catch{};scheduleAutoSync()}renderAll()}
+function saveCollection(){localStorage.setItem(DB_KEY,JSON.stringify(collection));if(!window.__pokesyncApplying){try{localStorage.setItem(LOCAL_DIRTY_KEY,String(Date.now()))}catch{};scheduleAutoSync();scheduleVitrineUpdate()}renderAll()}
 function showToast(message){const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2600)}
 function readMypUsage(){try{return JSON.parse(localStorage.getItem(MYP_USAGE_KEY)||"[]").filter(t=>Number.isFinite(t)&&Date.now()-t<MYP_WINDOW_MS)}catch{return []}}
 function updateMypCounter(){
@@ -2849,6 +2855,91 @@ function renderAutoSyncStatus(){
   const err=meta.lastAutoError?` Último erro: ${meta.lastAutoError}`:"";
   el.textContent=`Sincronização automática: ${on?"ligada":"desligada — use os botões manuais abaixo"}. ${last}${err}`;
 }
+// ==================== v81: Vitrine automática ====================
+// Depois de cada alteração na coleção, o data/collection.json do
+// repositório do GitHub Pages é atualizado sozinho (o mesmo conteúdo da
+// exportação manual), usando a chave de acesso da sincronização — a
+// Vitrine passa a mostrar as cartas novas sem exportar e enviar
+// manualmente. O repositório é inferido da URL do app
+// (<dono>.github.io/<repo>); quando não dá para inferir (domínio
+// próprio, arquivo local), usa a configuração de sincronização. A
+// ramificação é a mesma da sincronização (normalmente "main"). O envio
+// é só de ida (local → GitHub): a Vitrine é um espelho, não uma
+// sincronização — nunca baixa nem mescla nada.
+const VITRINE_AUTO_KEY="pokecolecao.vitrine.auto.v1";
+const VITRINE_META_KEY="pokecolecao.vitrine.meta.v1";
+const VITRINE_DEBOUNCE_MS=3000;
+let vitrineUpdateTimer=null;
+let vitrineUpdateInProgress=false;
+function isVitrineAutoEnabled(){try{const v=localStorage.getItem(VITRINE_AUTO_KEY);return v===null?true:v==="1"}catch{return true}}
+function setVitrineAutoEnabled(on){try{localStorage.setItem(VITRINE_AUTO_KEY,on?"1":"0")}catch{}}
+function getVitrineMeta(){try{return JSON.parse(localStorage.getItem(VITRINE_META_KEY)||"{}")}catch{return {}}}
+function saveVitrineMeta(m){try{localStorage.setItem(VITRINE_META_KEY,JSON.stringify(m))}catch{}}
+function getVitrineTarget(){
+  const host=(location.hostname||"").toLowerCase();
+  const m=host.match(/^([a-z0-9-]+)\.github\.io$/);
+  const parts=(location.pathname||"/").split("/").filter(Boolean);
+  const s=loadGhSettings();
+  if(m&&parts.length)return {owner:m[1],repo:parts[0],branch:s.branch||"main",path:"data/collection.json"};
+  return {owner:s.owner,repo:s.repo,branch:s.branch||"main",path:"data/collection.json"};
+}
+function vitrineTargetLabel(t){return `${t.owner||"?"} / ${t.repo||"?"} (${t.branch||"main"}) · ${t.path}`}
+function vitrinePayloadHash(str){
+  let h=2166136261;
+  for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)}
+  return (h>>>0).toString(36);
+}
+async function getRemoteVitrine(t,token){
+  const url=`https://api.github.com/repos/${encodeURIComponent(t.owner)}/${encodeURIComponent(t.repo)}/contents/${ghContentsPath(t)}?ref=${encodeURIComponent(t.branch)}`;
+  const r=await fetch(url,{headers:ghHeaders(token)});
+  if(r.status===404)return null;
+  if(!r.ok)throw await ghErrorFromResponse(r);
+  const d=await r.json();
+  return {sha:d.sha||null};
+}
+async function autoUpdateVitrine(reason,force=false){
+  if(vitrineUpdateInProgress)return false;
+  if(!isVitrineAutoEnabled())return false;
+  if(!collection.length)return false;
+  const token=getGhToken();
+  if(!token){saveVitrineMeta({...getVitrineMeta(),lastError:"Nenhuma chave de acesso do GitHub salva. Insira a chave em Administração."});renderVitrineAutoStatus();return false}
+  const t=getVitrineTarget();
+  if(!t.owner||!t.repo){saveVitrineMeta({...getVitrineMeta(),lastError:"Não foi possível determinar o repositório da Vitrine. Confira a configuração de sincronização em Administração."});renderVitrineAutoStatus();return false}
+  const payload=JSON.stringify(buildVitrineExport(),null,2);
+  const meta=getVitrineMeta();
+  const hash=vitrinePayloadHash(payload);
+  const targetKey=`${t.owner}/${t.repo}@${t.branch}`;
+  if(!force&&meta.lastHash===hash&&meta.lastTarget===targetKey)return true;
+  vitrineUpdateInProgress=true;
+  try{
+    const existing=await getRemoteVitrine(t,token);
+    const body={message:`PokéColeção: atualizar Vitrine (${buildVitrineExport().length} cartas)`,content:encodeBase64(payload),branch:t.branch};
+    if(existing&&existing.sha)body.sha=existing.sha;
+    const r=await fetch(`https://api.github.com/repos/${encodeURIComponent(t.owner)}/${encodeURIComponent(t.repo)}/contents/${ghContentsPath(t)}`,{method:"PUT",headers:{...ghHeaders(token),"Content-Type":"application/json"},body:JSON.stringify(body)});
+    if(!r.ok)throw await ghErrorFromResponse(r);
+    saveVitrineMeta({lastHash:hash,lastTarget:targetKey,lastAt:Date.now(),lastCount:buildVitrineExport().length,lastError:""});
+    renderVitrineAutoStatus();
+    return true;
+  }catch(err){
+    const msg=err instanceof TypeError?"Sem internet ou rede indisponível.":(err.message||"Falha ao atualizar a Vitrine.");
+    saveVitrineMeta({...getVitrineMeta(),lastError:msg});
+    renderVitrineAutoStatus();
+    return false;
+  }finally{vitrineUpdateInProgress=false}
+}
+function scheduleVitrineUpdate(){
+  if(vitrineUpdateTimer)clearTimeout(vitrineUpdateTimer);
+  vitrineUpdateTimer=setTimeout(()=>autoUpdateVitrine("change"),VITRINE_DEBOUNCE_MS);
+}
+function renderVitrineAutoStatus(){
+  const el=$("vitrine-auto-status");if(!el)return;
+  const on=isVitrineAutoEnabled();
+  const t=getVitrineTarget();
+  const meta=getVitrineMeta();
+  const last=meta.lastAt?`Último envio: ${fmtDateTime(meta.lastAt)} (${meta.lastCount??"?"} cartas).`:"Ainda não houve envio automático neste aparelho.";
+  const err=meta.lastError?` Último erro: ${meta.lastError}`:"";
+  el.textContent=`Vitrine automática: ${on?"ligada":"desligada"}. Envia para ${vitrineTargetLabel(t)}. ${last}${err}`;
+}
 async function autoSync(reason){
   if(syncInProgress||autoSyncAuthDisabled)return false;
   if(!isAutoSyncEnabled()||!isGhConfigured())return false;
@@ -2938,9 +3029,10 @@ function initAutoSync(){
   // autoSync (sem config = desligado, offline = aguarda, erro de
   // autenticação = pausa até a próxima abertura).
   autoSync("open");
-  setInterval(()=>{if(!document.hidden)autoSync("interval")},AUTO_SYNC_INTERVAL_MS);
-  document.addEventListener("visibilitychange",()=>{if(!document.hidden)autoSync("visible")});
-  window.addEventListener("online",()=>autoSync("online"));
+  autoUpdateVitrine("open");
+  setInterval(()=>{if(!document.hidden){autoSync("interval");autoUpdateVitrine("interval")}},AUTO_SYNC_INTERVAL_MS);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden){autoSync("visible");autoUpdateVitrine("visible")}});
+  window.addEventListener("online",()=>{autoSync("online");autoUpdateVitrine("online")});
 }
 
 // ==================== v19: aviso de atualização do PWA ====================
@@ -3339,6 +3431,8 @@ function refreshAdminFields(){
   if(ps)ps.textContent=getProxyUrl()?`Intermediário ativo: ${getProxyUrl()} — a cotação ao vivo passa pelo Worker (sem chave de acesso, 10 consultas/min, cache de 5 min por carta).`:"Intermediário não configurado — a cotação ao vivo tenta o MYP direto e pode falhar por CORS/403. O GitHub Actions continua como reserva.";
   const at=$("auto-sync-toggle");if(at)at.checked=isAutoSyncEnabled();
   renderAutoSyncStatus();
+  const vt=$("vitrine-auto-toggle");if(vt)vt.checked=isVitrineAutoEnabled();
+  renderVitrineAutoStatus();
   renderUnrecognized();
 }
 function renderSyncInfo(){
@@ -3380,6 +3474,9 @@ function initAdmin(){
   });
   const autoT=$("auto-sync-toggle");
   if(autoT){autoT.addEventListener("change",()=>{setAutoSyncEnabled(autoT.checked);refreshAdminFields();showToast(autoT.checked?"Sincronização automática ligada.":"Sincronização automática desligada — use os botões manuais.");if(autoT.checked)autoSync("toggle")})}
+  const vitT=$("vitrine-auto-toggle");
+  if(vitT){vitT.addEventListener("change",()=>{setVitrineAutoEnabled(vitT.checked);refreshAdminFields();showToast(vitT.checked?"Vitrine automática ligada — o data/collection.json será atualizado sozinho.":"Vitrine automática desligada — volte a exportar o collection.json manualmente.");if(vitT.checked)autoUpdateVitrine("toggle",true)})}
+  $("admin-vitrine-update")?.addEventListener("click",async()=>{const ok=await autoUpdateVitrine("manual",true);showToast(ok?"Vitrine atualizada no GitHub.":"Não foi possível atualizar a Vitrine — veja o motivo em Administração.")});
   $("admin-gh-test")?.addEventListener("click",testGhConnection);
   $("admin-gh-upload")?.addEventListener("click",uploadCollectionToGitHub);
   $("admin-gh-download")?.addEventListener("click",downloadCollectionFromGitHub);
