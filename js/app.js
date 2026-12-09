@@ -164,14 +164,19 @@ function exportCollection(){
     const manual=manualPriceOf(c);
     const q=Math.max(1,Number(c.quantity)||1);
     const prev=byKey.get(k);
-    // v75: a quantidade vai no collection.json (somada quando a mesma carta
-    // aparece mais de uma vez) para a aba Vitrine mostrar ×N, e a imagem
-    // (só URL http do TCGdex — foto data: não vai para o arquivo público)
-    // para a Vitrine mostrar a carta sem precisar adivinhar a URL. O robô
+    // v75/v77: a quantidade vai no collection.json (somada quando a mesma
+    // carta aparece mais de uma vez) para a aba Vitrine mostrar ×N, e a
+    // imagem (só URL http do TCGdex — foto data: não vai para o arquivo
+    // público) para a Vitrine mostrar a carta sem precisar adivinhar a URL.
+    // v77: kind/type (classificação do app: pokemon+tipo, trainer, energy)
+    // para a Vitrine organizar as cartas por tipo, como a Coleção. O robô
     // de preços ignora esses campos.
+    const cls=classifyCard(c);
+    const kind=cls?.kind||null;
+    const type=cls?.kind==="pokemon"?cls.type:null;
     const img=(c.image&&String(c.image).startsWith("http"))?c.image:"";
-    if(prev){prev.quantity=(prev.quantity||0)+q;if(!prev.image&&img)prev.image=img;if(prev.manualPrice==null&&manual!=null)prev.manualPrice=manual;return}
-    byKey.set(k,{id:c.id||"",name:c.name||"",localId:c.localId||"",setTotal:c.setTotal??null,setName:c.setName||"",lang:c.lang||"pt-br",quantity:q,image:img,manualPrice:manual});
+    if(prev){prev.quantity=(prev.quantity||0)+q;if(!prev.image&&img)prev.image=img;if(prev.kind==null&&kind){prev.kind=kind;prev.type=type}if(prev.manualPrice==null&&manual!=null)prev.manualPrice=manual;return}
+    byKey.set(k,{id:c.id||"",name:c.name||"",localId:c.localId||"",setTotal:c.setTotal??null,setName:c.setName||"",lang:c.lang||"pt-br",quantity:q,image:img,kind,type,manualPrice:manual});
   });
   const data=[...byKey.values()];
   const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
@@ -736,7 +741,11 @@ function navigate(page){
   if(page==="admin") refreshAdminFields();
   // v75: o link da vitrine usa #vitrine — ao abrir o app com esse hash, ele
   // cai direto na vitrine. Ao sair da vitrine, o hash é removido.
+  // v77: na vitrine, o menu lateral e o menu do celular somem (o espelho é
+  // para mostrar, não para navegar no app); o botão "Voltar" da própria
+  // vitrine leva de volta à coleção.
   try{
+    document.body.classList.toggle("vitrine-mode",page==="vitrine");
     if(page==="vitrine") history.replaceState(null,"","#vitrine");
     else if(location.hash==="#vitrine") history.replaceState(null,"",location.pathname+location.search);
   }catch(e){}
@@ -792,6 +801,28 @@ async function resolveVitrineImages(cards){
     });
   }));
 }
+// v77: mesma hierarquia da Coleção (hierarchyKey), mas lendo kind/type
+// exportados no collection.json — a Vitrine não tem os details das cartas.
+// Sem kind/type (exportação antiga), a carta cai em "Outras", no fim.
+function vitrineHierarchyKey(c){
+  if(c.kind==="pokemon"){
+    const ti=TYPE_GROUPS.findIndex(g=>g.key===c.type);
+    return [0,ti<0?TYPE_GROUPS.length:ti,0];
+  }
+  if(c.kind==="trainer") return [1,0,0];
+  if(c.kind==="energy") return [2,0,0];
+  return [3,0,0];
+}
+function vitrineGroupLabel(c){
+  const k=vitrineHierarchyKey(c);
+  if(k[0]===0){
+    const g=TYPE_GROUPS[k[1]];
+    return g?g.label:"Outros Pokémon";
+  }
+  if(k[0]===1) return "Treinador";
+  if(k[0]===2) return "Energia";
+  return "Outras";
+}
 async function renderVitrine(){
   const grid=$("vitrine-grid"),status=$("vitrine-status"),link=$("vitrine-link");
   if(link) link.value=location.href.split("#")[0]+"#vitrine";
@@ -815,17 +846,30 @@ async function renderVitrine(){
   // v76: preenche as imagens que não vieram no collection.json (exportações
   // antigas) buscando a lista de cartas de cada coleção no TCGdex.
   await resolveVitrineImages(cards);
-  cards.sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""),"pt-BR",{numeric:true}));
+  // v77: mesma organização da Coleção — por tipo (hierarquia), depois A–Z
+  // por nome dentro do tipo. Os grupos ganham título na vitrine.
+  cards.sort((a,b)=>{
+    const ka=vitrineHierarchyKey(a),kb=vitrineHierarchyKey(b);
+    for(let i=0;i<3;i++){if(ka[i]!==kb[i])return ka[i]-kb[i]}
+    return nameCompare(a.name,b.name)||nameCompare(a.setName,b.setName)||nameCompare(a.localId,b.localId);
+  });
   const totalQty=cards.reduce((s,c)=>s+Math.max(1,Number(c.quantity)||1),0);
-  if(status) status.textContent=`${cards.length} ${cards.length===1?"carta diferente":"cartas diferentes"} · ${totalQty} ${totalQty===1?"unidade":"unidades"} no total · atualizado quando você exportar o collection.json`;
-  grid.innerHTML=`<div class="card-grid">${cards.map(c=>{
+  if(status) status.textContent=`${cards.length} ${cards.length===1?"carta diferente":"cartas diferentes"} · ${totalQty} ${totalQty===1?"unidade":"unidades"} no total`;
+  const groups=[];
+  cards.forEach(c=>{
+    const key=vitrineHierarchyKey(c).join("|");
+    const last=groups[groups.length-1];
+    if(last&&last.key===key) last.cards.push(c);
+    else groups.push({key,label:vitrineGroupLabel(c),cards:[c]});
+  });
+  grid.innerHTML=groups.map(g=>`<h3 class="vitrine-group-title">${escapeHtml(g.label)} <span>(${g.cards.length})</span></h3><div class="card-grid">${g.cards.map(c=>{
     const img=String(c.image||"").startsWith("http")?c.image:"";
     const q=Math.max(1,Number(c.quantity)||1);
     const set=setDisplayName(c.setName||"");
     const num=c.localId?`nº ${String(c.localId).replace(/^0+(?=\d)/,"")}${c.setTotal?` / ${c.setTotal}`:""}`:"";
     const meta=[set,num].filter(Boolean).join(" · ");
     return `<article class="vitrine-tile"><div class="vitrine-img">${img?`<img src="${escapeAttr(img)}" alt="${escapeAttr(c.name||"")}" loading="lazy">`:`<span class="vitrine-noimg">${escapeHtml(c.name||"")}</span>`}${q>1?`<span class="tile-qty-badge">×${q}</span>`:""}</div><div class="vitrine-info"><strong>${escapeHtml(c.name||"")}</strong>${meta?`<span>${escapeHtml(meta)}</span>`:""}</div></article>`;
-  }).join("")}</div>`;
+  }).join("")}</div>`).join("");
 }
 
 function renderAll(){renderStats();renderCollection();renderValue()}
@@ -3345,6 +3389,8 @@ $("vitrine-copy-link")?.addEventListener("click",async()=>{
   try{await navigator.clipboard.writeText(url);showToast("Link da vitrine copiado.")}
   catch(e){if(link){link.focus();link.select();}showToast("Selecione o link e copie manualmente.");}
 });
+// v77: voltar da vitrine para a coleção (o menu fica escondido na vitrine).
+$("vitrine-back")?.addEventListener("click",()=>navigate("collection"));
 $("import-csv")?.addEventListener("click",()=>$("csv-import-file")?.click());
 $("csv-import-file")?.addEventListener("change",async e=>{const f=e.target.files?.[0];e.target.value="";if(f)await handleCsvFile(f)});
 initAdmin();
