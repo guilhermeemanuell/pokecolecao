@@ -571,15 +571,18 @@ h1{font-size:27px;letter-spacing:-.7px;margin:0}
 .vitrine-info strong{font-size:14px}
 .vitrine-info span{font-size:12px;color:var(--muted)}
 /* v77: modo Vitrine — esconde o menu lateral e o menu do celular para o
-   espelho ficar limpo; o conteúdo ocupa a largura toda. O botão "Voltar"
-   da própria vitrine leva de volta à coleção. */
+   espelho ficar limpo. */
+/* v78: na Vitrine o conteúdo fica centralizado (máx. 1200px, bom para
+   telas 1366x768) e a marca no topo volta a aparecer, à direita, como
+   link para a home — no lugar do botão "Voltar", removido. */
 body.vitrine-mode .sidebar{display:none}
-body.vitrine-mode .main-content{margin-left:0;width:100%}
+body.vitrine-mode .main-content{margin-left:auto;margin-right:auto;width:100%;max-width:1200px}
 body.vitrine-mode .mobile-nav{display:none}
+.topbar-brand{display:none;padding:0}
+body.vitrine-mode .topbar-brand{display:flex}
 .vitrine-group-title{font-size:16px;font-weight:750;color:#111827;margin:20px 0 12px}
 .vitrine-group-title:first-of-type{margin-top:0}
 .vitrine-group-title span{color:#6b7280;font-weight:600}
-.vitrine-back{margin:26px 0 0;text-align:center}
 @media(max-width:680px){body.vitrine-mode .main-content{padding-bottom:28px}}
 .tile-unrec-name{display:grid;gap:5px;min-width:0}
 .tile-unrec-name strong{font-size:15px;line-height:1.3;color:#111827;overflow-wrap:break-word}

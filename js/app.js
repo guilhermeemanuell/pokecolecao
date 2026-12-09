@@ -742,8 +742,8 @@ function navigate(page){
   // v75: o link da vitrine usa #vitrine — ao abrir o app com esse hash, ele
   // cai direto na vitrine. Ao sair da vitrine, o hash é removido.
   // v77: na vitrine, o menu lateral e o menu do celular somem (o espelho é
-  // para mostrar, não para navegar no app); o botão "Voltar" da própria
-  // vitrine leva de volta à coleção.
+  // para mostrar, não para navegar no app). A marca no topo (topbar-brand)
+  // volta a aparecer e leva de volta à coleção.
   try{
     document.body.classList.toggle("vitrine-mode",page==="vitrine");
     if(page==="vitrine") history.replaceState(null,"","#vitrine");
@@ -3389,8 +3389,6 @@ $("vitrine-copy-link")?.addEventListener("click",async()=>{
   try{await navigator.clipboard.writeText(url);showToast("Link da vitrine copiado.")}
   catch(e){if(link){link.focus();link.select();}showToast("Selecione o link e copie manualmente.");}
 });
-// v77: voltar da vitrine para a coleção (o menu fica escondido na vitrine).
-$("vitrine-back")?.addEventListener("click",()=>navigate("collection"));
 $("import-csv")?.addEventListener("click",()=>$("csv-import-file")?.click());
 $("csv-import-file")?.addEventListener("change",async e=>{const f=e.target.files?.[0];e.target.value="";if(f)await handleCsvFile(f)});
 initAdmin();
