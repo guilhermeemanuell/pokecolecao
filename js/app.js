@@ -823,6 +823,37 @@ function vitrineGroupLabel(c){
   if(k[0]===2) return "Energia";
   return "Outras";
 }
+// v79: cache de classificação por carta (id -> {kind,type}) para a Vitrine
+// resolver o tipo das cartas que não vieram com kind/type no collection.json
+// (exportação antiga ou details ausente no aparelho). Usa o detalhe completo
+// da carta no TCGdex — uma busca por carta, em lotes, só para as que faltam;
+// cartas com kind/type no JSON não disparam nenhuma busca. O resultado fica
+// no cache da sessão, então abrir a Vitrine de novo não busca outra vez.
+const vitrineTypeCache=new Map();
+async function resolveVitrineTypes(cards){
+  const missing=cards.filter(c=>!c.kind&&c.id);
+  if(!missing.length) return;
+  const BATCH=8;
+  for(let i=0;i<missing.length;i+=BATCH){
+    await Promise.allSettled(missing.slice(i,i+BATCH).map(async c=>{
+      const id=String(c.id).trim();
+      if(vitrineTypeCache.has(id)){
+        const t=vitrineTypeCache.get(id);
+        if(t){c.kind=t.kind;c.type=t.type}
+        return;
+      }
+      try{
+        const res=await fetch(`${API_EN}/cards/${encodeURIComponent(id)}`);
+        if(!res.ok){vitrineTypeCache.set(id,null);return}
+        const det=await res.json();
+        const cls=classifyCard({details:extractCardDetails(det)});
+        const t=cls?{kind:cls.kind,type:cls.kind==="pokemon"?cls.type:null}:null;
+        vitrineTypeCache.set(id,t);
+        if(t){c.kind=t.kind;c.type=t.type}
+      }catch(e){vitrineTypeCache.set(id,null)}
+    }));
+  }
+}
 async function renderVitrine(){
   const grid=$("vitrine-grid"),status=$("vitrine-status"),link=$("vitrine-link");
   if(link) link.value=location.href.split("#")[0]+"#vitrine";
@@ -846,6 +877,11 @@ async function renderVitrine(){
   // v76: preenche as imagens que não vieram no collection.json (exportações
   // antigas) buscando a lista de cartas de cada coleção no TCGdex.
   await resolveVitrineImages(cards);
+  // v79: preenche o tipo das cartas que não vieram com kind/type no
+  // collection.json, buscando o detalhe de cada uma no TCGdex. Sem isso,
+  // uma exportação antiga deixava todas as cartas em "Outras", só em
+  // ordem alfabética, sem separar por tipo.
+  await resolveVitrineTypes(cards);
   // v77: mesma organização da Coleção — por tipo (hierarquia), depois A–Z
   // por nome dentro do tipo. Os grupos ganham título na vitrine.
   cards.sort((a,b)=>{
