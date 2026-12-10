@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-09T19:59:40.581Z",
+  "updatedAt": "2026-12-10T00:20:34.587Z",
   "source": "MYP Cards",
   "note": "Preços de cartas avulsas não graduadas (menor preço e média anunciados), em BRL. Valores podem não refletir a condição específica da carta física.",
   "prices": [
@@ -15,7 +15,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Mienshao",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv03.5-055",
@@ -29,7 +29,7 @@
       "myp_edition_code": "MEW",
       "name_en": "Golduck",
       "edition": "Escarlate e Violeta: 151",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-055",
@@ -43,7 +43,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Huntail",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-016",
@@ -57,7 +57,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Litwick",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "me01-020",
@@ -71,7 +71,7 @@
       "myp_edition_code": "UL",
       "name_en": "Ninetales",
       "edition": "HeartGold & SoulSilver 2: Revelado",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08-016",
@@ -85,7 +85,7 @@
       "myp_edition_code": "SSP",
       "name_en": "Vulpix",
       "edition": "Fagulhas Impetuosas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08-029",
@@ -99,7 +99,7 @@
       "myp_edition_code": "SSP",
       "name_en": "Fuecoco",
       "edition": "Fagulhas Impetuosas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv03.5-106",
@@ -113,7 +113,7 @@
       "myp_edition_code": "MEW",
       "name_en": "Hitmonlee",
       "edition": "Escarlate e Violeta: 151",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "swsh12-091",
@@ -127,7 +127,7 @@
       "myp_edition_code": "SIT",
       "name_en": "Phanpy",
       "edition": "Espada e Escudo 12: Tempestade Prateada",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "me01-069",
@@ -141,7 +141,7 @@
       "myp_edition_code": "MEG",
       "name_en": "Sandslash",
       "edition": "Megaevolução",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-052",
@@ -155,7 +155,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Crustle",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-037",
@@ -169,7 +169,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Team Rocket's Houndour",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-046",
@@ -183,7 +183,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Misty's Staryu",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-079",
@@ -197,7 +197,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Dunsparce",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "me01-008",
@@ -211,7 +211,7 @@
       "myp_edition_code": "MEG",
       "name_en": "Chikorita",
       "edition": "Megaevolução",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-006",
@@ -225,7 +225,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Breloom",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-015",
@@ -239,7 +239,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Team Rocket's Blipbug",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "me01-004",
@@ -247,13 +247,13 @@
       "localId": "004",
       "setName": "Mega Evolution",
       "min_price": 1.8,
-      "avg_price": 16.19,
+      "avg_price": 15.92,
       "myp_internal_code": 38657,
       "myp_card_code": "pokemon_plf_004/116",
       "myp_edition_code": "PLF",
       "name_en": "Exeggcute",
       "edition": "Black & White  9: Congelamento de Plasma",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-008",
@@ -267,7 +267,7 @@
       "myp_edition_code": "JTG",
       "name_en": "Maractus",
       "edition": "Escarlate e Violeta: Amigos de Jornada",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-004",
@@ -281,7 +281,7 @@
       "myp_edition_code": "PAR",
       "name_en": "Pansage",
       "edition": "Escarlate e Violeta: Fenda Paradoxal",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv09-004",
@@ -289,13 +289,13 @@
       "localId": "004",
       "setName": "",
       "min_price": 0.1,
-      "avg_price": 1.05,
+      "avg_price": 1.03,
       "myp_internal_code": 39979,
       "myp_card_code": "pokemon_sum_004/149",
       "myp_edition_code": "SUM",
       "name_en": "Paras",
       "edition": "Sol & Lua",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-001",
@@ -309,7 +309,7 @@
       "myp_edition_code": "BLW",
       "name_en": "Snivy",
       "edition": "Black & White",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-009",
@@ -323,7 +323,7 @@
       "myp_edition_code": "DEX",
       "name_en": "Karrablast",
       "edition": "Black & White  5: Exploradores da Escuridão",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-007",
@@ -337,7 +337,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Cynthia's Roselia",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv03.5-013",
@@ -351,21 +351,21 @@
       "myp_edition_code": "MEW",
       "name_en": "Weedle",
       "edition": "Escarlate e Violeta: 151",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv09-001",
       "name": "Caterpie",
       "localId": "001",
       "setName": "",
-      "min_price": 0.4,
-      "avg_price": 1.24,
+      "min_price": 0.3,
+      "avg_price": 1.2,
       "myp_internal_code": 35619,
       "myp_card_code": "pokemon_flf_001/106",
       "myp_edition_code": "FLF",
       "name_en": "Caterpie",
       "edition": "XY 2:  Flash de Fogo",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv05-071",
@@ -379,7 +379,7 @@
       "myp_edition_code": "TEF",
       "name_en": "Duosion",
       "edition": "Escarlate e Violeta: Forças Temporais",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv04.5-030",
@@ -393,7 +393,7 @@
       "myp_edition_code": "PAF",
       "name_en": "Chimecho",
       "edition": "Escarlate e Violeta: Destinos de Paldea",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv04.5-033",
@@ -407,7 +407,7 @@
       "myp_edition_code": "PAF",
       "name_en": "Swoobat",
       "edition": "Escarlate e Violeta: Destinos de Paldea",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv06-145",
@@ -421,7 +421,7 @@
       "myp_edition_code": "TWM",
       "name_en": "Carmine",
       "edition": "Escarlate e Violeta: Máscaras do Crepúsculo",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-161",
@@ -435,7 +435,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Arven's Sandwich",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv07-097",
@@ -449,7 +449,7 @@
       "myp_edition_code": "SCR",
       "name_en": "Bombirdier",
       "edition": "Escarlate e Violeta: Coroa Estelar",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv07-094",
@@ -463,7 +463,7 @@
       "myp_edition_code": "SCR",
       "name_en": "Impidimp",
       "edition": "Escarlate e Violeta: Coroa Estelar",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv09-096",
@@ -477,7 +477,7 @@
       "myp_edition_code": "JTG",
       "name_en": "N's Purrloin",
       "edition": "Escarlate e Violeta: Amigos de Jornada",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-118",
@@ -491,7 +491,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Team Rocket's Nidorino",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-138",
@@ -505,7 +505,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Arven's Maschiff",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-057",
@@ -519,7 +519,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Sandile",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-058",
@@ -533,7 +533,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Scrafty",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv06-117",
@@ -547,7 +547,7 @@
       "myp_edition_code": "TWM",
       "name_en": "Scolipede",
       "edition": "Escarlate e Violeta: Máscaras do Crepúsculo",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-063",
@@ -561,7 +561,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Vullaby",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-056",
@@ -575,7 +575,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Liepard",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-059",
@@ -589,7 +589,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Trubbish",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-052",
@@ -603,7 +603,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Hippopotas",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "swsh12-099",
@@ -617,7 +617,7 @@
       "myp_edition_code": "SIT",
       "name_en": "Sandygast",
       "edition": "Espada e Escudo 12: Tempestade Prateada",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv09-076",
@@ -631,7 +631,7 @@
       "myp_edition_code": "JTG",
       "name_en": "Cubone",
       "edition": "Escarlate e Violeta: Amigos de Jornada",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "swsh11-101",
@@ -645,7 +645,7 @@
       "myp_edition_code": "HL",
       "name_en": "Relicanth",
       "edition": "EX 5: Hidden Legends",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv06-111",
@@ -653,13 +653,13 @@
       "localId": "111",
       "setName": "",
       "min_price": 0.1,
-      "avg_price": 1.6,
+      "avg_price": 1.58,
       "myp_internal_code": 236534,
       "myp_card_code": "pokemon_twm_111/167",
       "myp_edition_code": "TWM",
       "name_en": "Okidogi",
       "edition": "Escarlate e Violeta: Máscaras do Crepúsculo",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "swsh11-095",
@@ -673,7 +673,7 @@
       "myp_edition_code": "LA",
       "name_en": "Gligar",
       "edition": "Diamante & Pérola 6: Legends Awakened",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-073",
@@ -681,13 +681,13 @@
       "localId": "073",
       "setName": "Black Bolt",
       "min_price": 0.15,
-      "avg_price": 1.7,
+      "avg_price": 1.69,
       "myp_internal_code": 285556,
       "myp_card_code": "pokemon_blk_073/086",
       "myp_edition_code": "BLK",
       "name_en": "Unfezant",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-053",
@@ -701,7 +701,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Cynthia's Milotic",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-059",
@@ -715,7 +715,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Snover",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-083",
@@ -723,13 +723,13 @@
       "localId": "083",
       "setName": "Destined Rivals",
       "min_price": 0.1,
-      "avg_price": 0.72,
+      "avg_price": 0.73,
       "myp_internal_code": 275699,
       "myp_card_code": "pokemon_dri_083/182",
       "myp_edition_code": "DRI",
       "name_en": "Steven's Baltoy",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv09-102",
@@ -743,7 +743,7 @@
       "myp_edition_code": "JTG",
       "name_en": "Escavalier",
       "edition": "Escarlate e Violeta: Amigos de Jornada",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv09-123",
@@ -757,7 +757,7 @@
       "myp_edition_code": "MT",
       "name_en": "Tropius",
       "edition": "Diamante & Pérola 2: Tesouros Misteriosos",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv09-132",
@@ -771,7 +771,7 @@
       "myp_edition_code": "JTG",
       "name_en": "Greedent",
       "edition": "Escarlate e Violeta: Amigos de Jornada",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv09-139",
@@ -785,7 +785,7 @@
       "myp_edition_code": "JTG",
       "name_en": "Lechonk",
       "edition": "Escarlate e Violeta: Amigos de Jornada",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "me01-109",
@@ -799,7 +799,7 @@
       "myp_edition_code": "SUM",
       "name_en": "Yungoos",
       "edition": "Sol & Lua",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "me01-097",
@@ -813,7 +813,7 @@
       "myp_edition_code": "MEG",
       "name_en": "Tinkatuff",
       "edition": "Megaevolução",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "me01-099",
@@ -827,7 +827,7 @@
       "myp_edition_code": "MEG",
       "name_en": "Gholdengo",
       "edition": "Megaevolução",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv03.5-086",
@@ -841,7 +841,7 @@
       "myp_edition_code": "MEW",
       "name_en": "Seel",
       "edition": "Escarlate e Violeta: 151",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv03-158",
@@ -855,7 +855,7 @@
       "myp_edition_code": "OBF",
       "name_en": "Dragonair",
       "edition": "Escarlate e Violeta: Obsidiana em Chamas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv04.5-016",
@@ -869,7 +869,7 @@
       "myp_edition_code": "PAF",
       "name_en": "Lapras",
       "edition": "Escarlate e Violeta: Destinos de Paldea",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv04.5-028",
@@ -883,7 +883,7 @@
       "myp_edition_code": "PAF",
       "name_en": "Kirlia - 028/091",
       "edition": "Escarlate e Violeta: Destinos de Paldea",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv02-066",
@@ -897,7 +897,7 @@
       "myp_edition_code": "SV2",
       "name_en": "Voltorb",
       "edition": "Escarlate e Violeta: Evoluções em Paldea",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-018",
@@ -911,7 +911,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Slowpoke",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-021",
@@ -925,7 +925,7 @@
       "myp_edition_code": "RS",
       "name_en": "Seaking",
       "edition": "EX 1: Ruby & Sapphire",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-024",
@@ -939,7 +939,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Suicune",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-039",
@@ -953,7 +953,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Aromatisse",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-074",
@@ -967,7 +967,7 @@
       "myp_edition_code": "LC",
       "name_en": "Eevee",
       "edition": "Legendary Collection",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-078",
@@ -981,7 +981,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Noctowl",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-083",
@@ -995,7 +995,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Buneary",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-087",
@@ -1009,7 +1009,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Shaymin",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-090",
@@ -1023,7 +1023,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Noibat",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08-051",
@@ -1037,7 +1037,7 @@
       "myp_edition_code": "SV2",
       "name_en": "Quaxwell - 051/193",
       "edition": "Escarlate e Violeta: Evoluções em Paldea",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv05-068",
@@ -1051,7 +1051,7 @@
       "myp_edition_code": "TEF",
       "name_en": "Bronzor - 068/162",
       "edition": "Escarlate e Violeta: Forças Temporais",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv05-076",
@@ -1065,7 +1065,7 @@
       "myp_edition_code": "TEF",
       "name_en": "Ribombee",
       "edition": "Escarlate e Violeta: Forças Temporais",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv06-072",
@@ -1079,21 +1079,21 @@
       "myp_edition_code": "SHF",
       "name_en": "Morpeko",
       "edition": "Destinos Brilhantes",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv06-075",
       "name": "Wattrel",
       "localId": "075",
       "setName": "Twilight Masquerade",
-      "min_price": 0.15,
-      "avg_price": 0.81,
+      "min_price": 0.14,
+      "avg_price": 0.8,
       "myp_internal_code": 236498,
       "myp_card_code": "pokemon_twm_075/167",
       "myp_edition_code": "TWM",
       "name_en": "Wattrel",
       "edition": "Escarlate e Violeta: Máscaras do Crepúsculo",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv06-081",
@@ -1107,7 +1107,7 @@
       "myp_edition_code": "TWM",
       "name_en": "Kadabra",
       "edition": "Escarlate e Violeta: Máscaras do Crepúsculo",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-016",
@@ -1121,7 +1121,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Volcarona",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-024",
@@ -1135,7 +1135,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Alomomola",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-031",
@@ -1149,7 +1149,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Eelektrik",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-032",
@@ -1157,13 +1157,13 @@
       "localId": "032",
       "setName": "",
       "min_price": 0.15,
-      "avg_price": 1.21,
+      "avg_price": 1.2,
       "myp_internal_code": 285515,
       "myp_card_code": "pokemon_blk_032/086",
       "myp_edition_code": "BLK",
       "name_en": "Eelektross",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-035",
@@ -1177,7 +1177,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Munna",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-050",
@@ -1191,7 +1191,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Throh",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-055",
@@ -1205,7 +1205,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Whirlipede",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-056",
@@ -1219,7 +1219,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Scolipede",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-059",
@@ -1233,7 +1233,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Krookodile",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-060",
@@ -1247,7 +1247,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Escavalier",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-061",
@@ -1261,7 +1261,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Klink",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-063",
@@ -1275,7 +1275,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Klinklang",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-072",
@@ -1289,7 +1289,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Tranquill",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-075",
@@ -1303,7 +1303,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Minccino",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv04.5-076",
@@ -1317,7 +1317,7 @@
       "myp_edition_code": "PAF",
       "name_en": "Artazon",
       "edition": "Escarlate e Violeta: Destinos de Paldea",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-001",
@@ -1325,13 +1325,13 @@
       "localId": "001",
       "setName": "Prismatic Evolutions",
       "min_price": 0.05,
-      "avg_price": 2.69,
+      "avg_price": 2.61,
       "myp_internal_code": 39347,
       "myp_card_code": "pokemon_ros_001/108",
       "myp_edition_code": "ROS",
       "name_en": "Exeggcute",
       "edition": "XY 6: Céus Estrondosos",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-053",
@@ -1345,7 +1345,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Hippowdon",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-012",
@@ -1359,7 +1359,7 @@
       "myp_edition_code": "MCD12",
       "name_en": "Pignite",
       "edition": "McDonald’s Collection 2012",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-019",
@@ -1373,7 +1373,7 @@
       "myp_edition_code": "DEX",
       "name_en": "Heatmor",
       "edition": "Black & White  5: Exploradores da Escuridão",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-002",
@@ -1387,7 +1387,7 @@
       "myp_edition_code": "NVI",
       "name_en": "Swadloon",
       "edition": "Black & White  3: Vitórias Nobres",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-021",
@@ -1401,7 +1401,7 @@
       "myp_edition_code": "MCD21 ",
       "name_en": "Oshawott",
       "edition": "McDonald's Collection 2021",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-022",
@@ -1415,7 +1415,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Dewott",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-027",
@@ -1429,7 +1429,7 @@
       "myp_edition_code": "NVI",
       "name_en": "Vanillite",
       "edition": "Black & White  3: Vitórias Nobres",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-028",
@@ -1443,7 +1443,7 @@
       "myp_edition_code": "NVI",
       "name_en": "Vanillish",
       "edition": "Black & White  3: Vitórias Nobres",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-029",
@@ -1457,7 +1457,7 @@
       "myp_edition_code": "NVI",
       "name_en": "Vanilluxe",
       "edition": "Black & White  3: Vitórias Nobres",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-003",
@@ -1471,7 +1471,7 @@
       "myp_edition_code": "NVI",
       "name_en": "Leavanny",
       "edition": "Black & White  3: Vitórias Nobres",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-032",
@@ -1485,7 +1485,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Zebstrika",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-036",
@@ -1499,7 +1499,7 @@
       "myp_edition_code": "EPO",
       "name_en": "Woobat",
       "edition": "Black & White  2: Poderes Emergentes",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-039",
@@ -1513,7 +1513,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Yamask",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-004",
@@ -1527,7 +1527,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Cottonee",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-041",
@@ -1535,13 +1535,13 @@
       "localId": "041",
       "setName": "",
       "min_price": 0.1,
-      "avg_price": 1.12,
+      "avg_price": 1.11,
       "myp_internal_code": 285350,
       "myp_card_code": "pokemon_wht_041/086",
       "myp_edition_code": "WHT",
       "name_en": "Gothita",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-042",
@@ -1555,7 +1555,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Gothorita",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-046",
@@ -1569,7 +1569,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Roggenrola",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-049",
@@ -1583,7 +1583,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Sawk",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-006",
@@ -1597,7 +1597,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Deerling",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-072",
@@ -1611,7 +1611,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Patrat",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-073",
@@ -1625,7 +1625,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Watchog",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-076",
@@ -1639,7 +1639,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Stoutland",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-009",
@@ -1647,13 +1647,13 @@
       "localId": "009",
       "setName": "",
       "min_price": 0.1,
-      "avg_price": 0.69,
+      "avg_price": 0.68,
       "myp_internal_code": 66574,
       "myp_card_code": "pokemon_ffi_009/111",
       "myp_edition_code": "FFI",
       "name_en": "Accelgor",
       "edition": "XY 3: Punhos Furiosos",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "me02.5-034",
@@ -1667,7 +1667,7 @@
       "myp_edition_code": "ASC",
       "name_en": "Salandit",
       "edition": "ME: Ascended Heroes",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-013",
@@ -1681,7 +1681,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Darumaka",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-014",
@@ -1695,7 +1695,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Darmanitan",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-019",
@@ -1709,7 +1709,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Tympole",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-020",
@@ -1723,7 +1723,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Palpitoad",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-036",
@@ -1737,7 +1737,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Musharna",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-038",
@@ -1751,7 +1751,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Duosion",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-042",
@@ -1765,7 +1765,7 @@
       "myp_edition_code": "FFI",
       "name_en": "Golett",
       "edition": "XY 3: Punhos Furiosos",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-043",
@@ -1779,7 +1779,7 @@
       "myp_edition_code": "FFI",
       "name_en": "Golurk",
       "edition": "XY 3: Punhos Furiosos",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5b-069",
@@ -1793,7 +1793,7 @@
       "myp_edition_code": "BLK",
       "name_en": "Fraxure",
       "edition": "SV: Black Bolt",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-100",
@@ -1807,7 +1807,7 @@
       "myp_edition_code": "CG",
       "name_en": "Medicham",
       "edition": "EX 14: Crystal Guardians",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-120",
@@ -1821,7 +1821,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Team Rocket's Zubat",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-123",
@@ -1835,7 +1835,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Team Rocket's Grimer",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-130",
@@ -1849,7 +1849,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Marnie's Purrloin",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-134",
@@ -1863,7 +1863,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Marnie's Impidimp",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-137",
@@ -1877,7 +1877,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Marnie's Morpeko",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-021",
@@ -1891,7 +1891,7 @@
       "myp_edition_code": "SV1",
       "name_en": "Smoliv",
       "edition": "Escarlate e Violeta",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-041",
@@ -1905,7 +1905,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Combusken",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-068",
@@ -1919,7 +1919,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Electabuzz",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-079",
@@ -1933,7 +1933,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Team Rocket's Drowzee",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10-085",
@@ -1947,7 +1947,7 @@
       "myp_edition_code": "DRI",
       "name_en": "Team Rocket's Chingling",
       "edition": "Escarlate e Violeta: Rivais Predestinados",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv09-103",
@@ -1961,7 +1961,7 @@
       "myp_edition_code": "JTG",
       "name_en": "N's Klink",
       "edition": "Escarlate e Violeta: Amigos de Jornada",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv09-119",
@@ -1975,7 +1975,7 @@
       "myp_edition_code": "JTG",
       "name_en": "Furret",
       "edition": "Escarlate e Violeta: Amigos de Jornada",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv09-137",
@@ -1989,7 +1989,7 @@
       "myp_edition_code": "JTG",
       "name_en": "Cramorant",
       "edition": "Escarlate e Violeta: Amigos de Jornada",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "me01-107",
@@ -2003,7 +2003,7 @@
       "myp_edition_code": "MEG",
       "name_en": "Buneary",
       "edition": "Megaevolução",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "me01-111",
@@ -2017,7 +2017,7 @@
       "myp_edition_code": "SUM",
       "name_en": "Stufful",
       "edition": "Sol & Lua",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "me01-112",
@@ -2031,7 +2031,7 @@
       "myp_edition_code": "SUM",
       "name_en": "Bewear",
       "edition": "Sol & Lua",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "me01-015",
@@ -2045,7 +2045,7 @@
       "myp_edition_code": "MEG",
       "name_en": "Shiftry",
       "edition": "Megaevolução",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "me01-044",
@@ -2059,7 +2059,7 @@
       "myp_edition_code": "BRS",
       "name_en": "Eiscue",
       "edition": "Espada e Escudo 9: Astros Cintilantes",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "me01-073",
@@ -2073,7 +2073,7 @@
       "myp_edition_code": "MEG",
       "name_en": "Hariyama",
       "edition": "Megaevolução",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "me01-092",
@@ -2087,7 +2087,7 @@
       "myp_edition_code": "MEG",
       "name_en": "Grafaiai",
       "edition": "Megaevolução",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "me01-093",
@@ -2101,7 +2101,7 @@
       "myp_edition_code": "MEG",
       "name_en": "Steelix - 093/132",
       "edition": "Megaevolução",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv03.5-129",
@@ -2115,7 +2115,7 @@
       "myp_edition_code": "MEW",
       "name_en": "Magikarp",
       "edition": "Escarlate e Violeta: 151",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv03.5-016",
@@ -2129,7 +2129,7 @@
       "myp_edition_code": "MEW",
       "name_en": "Pidgey",
       "edition": "Escarlate e Violeta: 151",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv03.5-019",
@@ -2143,7 +2143,7 @@
       "myp_edition_code": "MEW",
       "name_en": "Rattata",
       "edition": "Escarlate e Violeta: 151",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv03.5-020",
@@ -2157,7 +2157,7 @@
       "myp_edition_code": "MEW",
       "name_en": "Raticate",
       "edition": "Escarlate e Violeta: 151",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv03-012",
@@ -2171,7 +2171,7 @@
       "myp_edition_code": "OBF",
       "name_en": "Trevenant",
       "edition": "Escarlate e Violeta: Obsidiana em Chamas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv03-148",
@@ -2185,7 +2185,7 @@
       "myp_edition_code": "OBF",
       "name_en": "Pawniard",
       "edition": "Escarlate e Violeta: Obsidiana em Chamas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv03-178",
@@ -2199,7 +2199,7 @@
       "myp_edition_code": "OBF",
       "name_en": "Skwovet",
       "edition": "Escarlate e Violeta: Obsidiana em Chamas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv04.5-023",
@@ -2213,7 +2213,7 @@
       "myp_edition_code": "PAF",
       "name_en": "Exeggcute",
       "edition": "Escarlate e Violeta: Destinos de Paldea",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv04.5-009",
@@ -2227,7 +2227,7 @@
       "myp_edition_code": "PAF",
       "name_en": "Magmar",
       "edition": "Escarlate e Violeta: Destinos de Paldea",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv04-111",
@@ -2241,7 +2241,7 @@
       "myp_edition_code": "PAR",
       "name_en": "Golbat",
       "edition": "Escarlate e Violeta: Fenda Paradoxal",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv04-121",
@@ -2255,7 +2255,7 @@
       "myp_edition_code": "PAR",
       "name_en": "Morpeko",
       "edition": "Escarlate e Violeta: Fenda Paradoxal",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv04-154",
@@ -2269,7 +2269,7 @@
       "myp_edition_code": "PAR",
       "name_en": "Tandemaus",
       "edition": "Escarlate e Violeta: Fenda Paradoxal",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv04-083",
@@ -2283,7 +2283,7 @@
       "myp_edition_code": "PAR",
       "name_en": "Tinkatink",
       "edition": "Escarlate e Violeta: Fenda Paradoxal",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-016",
@@ -2297,7 +2297,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Pyroar",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-020",
@@ -2311,7 +2311,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Goldeen",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-038",
@@ -2325,7 +2325,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Spritzee",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-004",
@@ -2339,7 +2339,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Budew",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-047",
@@ -2353,7 +2353,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Larvitar",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-048",
@@ -2367,7 +2367,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Pupitar",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-050",
@@ -2381,7 +2381,7 @@
       "myp_edition_code": "CL",
       "name_en": "Riolu",
       "edition": "HeartGold & SoulSilver: Call of Legends",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-061",
@@ -2395,7 +2395,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Sneasel",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-062",
@@ -2409,7 +2409,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Houndour",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-007",
@@ -2423,7 +2423,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Cottonee",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-081",
@@ -2437,7 +2437,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Miltank",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv07-002",
@@ -2445,13 +2445,13 @@
       "localId": "002",
       "setName": "Stellar Crown",
       "min_price": 0.05,
-      "avg_price": 0.67,
+      "avg_price": 0.66,
       "myp_internal_code": 247493,
       "myp_card_code": "pokemon_scr_002/142",
       "myp_edition_code": "SCR",
       "name_en": "Ledyba",
       "edition": "Escarlate e Violeta: Coroa Estelar",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv07-020",
@@ -2465,7 +2465,7 @@
       "myp_edition_code": "SCR",
       "name_en": "Rapidash",
       "edition": "Escarlate e Violeta: Coroa Estelar",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "swsh12-109",
@@ -2479,7 +2479,7 @@
       "myp_edition_code": "SIT",
       "name_en": "Croagunk",
       "edition": "Espada e Escudo 12: Tempestade Prateada",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08-013",
@@ -2493,7 +2493,7 @@
       "myp_edition_code": "SSP",
       "name_en": "Rellor",
       "edition": "Fagulhas Impetuosas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08-028",
@@ -2507,21 +2507,21 @@
       "myp_edition_code": "SSP",
       "name_en": "Centiskorch",
       "edition": "Fagulhas Impetuosas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08-066",
       "name": "Wattrel",
       "localId": "066",
       "setName": "Surging Sparks",
-      "min_price": 0.1,
-      "avg_price": 0.64,
+      "min_price": 0.09,
+      "avg_price": 0.63,
       "myp_internal_code": 253550,
       "myp_card_code": "pokemon_ssp_066/191",
       "myp_edition_code": "SSP",
       "name_en": "Wattrel",
       "edition": "Fagulhas Impetuosas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv01-162",
@@ -2535,7 +2535,7 @@
       "myp_edition_code": "SV1",
       "name_en": "Squawkabilly",
       "edition": "Escarlate e Violeta",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv05-127",
@@ -2549,7 +2549,7 @@
       "myp_edition_code": "TEF",
       "name_en": "Noctowl",
       "edition": "Escarlate e Violeta: Forças Temporais",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv05-002",
@@ -2557,13 +2557,13 @@
       "localId": "002",
       "setName": "Temporal Forces",
       "min_price": 0.2,
-      "avg_price": 0.69,
+      "avg_price": 0.68,
       "myp_internal_code": 232185,
       "myp_card_code": "pokemon_tef_002/162",
       "myp_edition_code": "TEF",
       "name_en": "Pineco",
       "edition": "Escarlate e Violeta: Forças Temporais",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv05-020",
@@ -2577,7 +2577,7 @@
       "myp_edition_code": "TEF",
       "name_en": "Bramblin",
       "edition": "Escarlate e Violeta: Forças Temporais",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv06-012",
@@ -2585,13 +2585,13 @@
       "localId": "012",
       "setName": "Twilight Masquerade",
       "min_price": 0.1,
-      "avg_price": 0.76,
+      "avg_price": 0.75,
       "myp_internal_code": 236435,
       "myp_card_code": "pokemon_twm_012/167",
       "myp_edition_code": "TWM",
       "name_en": "Phantump",
       "edition": "Escarlate e Violeta: Máscaras do Crepúsculo",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv06-085",
@@ -2605,7 +2605,7 @@
       "myp_edition_code": "TWM",
       "name_en": "Chimecho",
       "edition": "Escarlate e Violeta: Máscaras do Crepúsculo",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-011",
@@ -2619,7 +2619,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Tepig",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-014",
@@ -2633,7 +2633,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Pansear",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-037",
@@ -2647,7 +2647,7 @@
       "myp_edition_code": "EPO",
       "name_en": "Swoobat",
       "edition": "Black & White  2: Poderes Emergentes",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-047",
@@ -2661,7 +2661,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Boldore",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv10.5w-052",
@@ -2675,7 +2675,7 @@
       "myp_edition_code": "WHT",
       "name_en": "Mienfoo",
       "edition": "SV: White Flare",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv03.5-010",
@@ -2689,7 +2689,7 @@
       "myp_edition_code": "MEW",
       "name_en": "Caterpie",
       "edition": "Escarlate e Violeta: 151",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv09-046",
@@ -2703,7 +2703,7 @@
       "myp_edition_code": "JTG",
       "name_en": "Alolan Golem",
       "edition": "Escarlate e Violeta: Amigos de Jornada",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv07-118",
@@ -2711,13 +2711,13 @@
       "localId": "118",
       "setName": "Stellar Crown",
       "min_price": 0.1,
-      "avg_price": 0.89,
+      "avg_price": 0.9,
       "myp_internal_code": 247609,
       "myp_card_code": "pokemon_scr_118/142",
       "myp_edition_code": "SCR",
       "name_en": "Fan Rotom",
       "edition": "Escarlate e Violeta: Coroa Estelar",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv05-148",
@@ -2731,7 +2731,7 @@
       "myp_edition_code": "TEF",
       "name_en": "Full Metal Lab",
       "edition": "Escarlate e Violeta: Forças Temporais",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-102",
@@ -2745,7 +2745,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Bug Catching Set",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-114",
@@ -2759,7 +2759,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Lacey",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-098",
@@ -2773,7 +2773,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Black Belt's Training",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-110",
@@ -2787,7 +2787,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Glass Trumpet",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-100",
@@ -2801,7 +2801,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Briar",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-112",
@@ -2815,7 +2815,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Janine's Secret Art",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-111",
@@ -2829,7 +2829,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Haban Berry",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-107",
@@ -2843,7 +2843,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Explorer's Guidance",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv04.5-082",
@@ -2857,7 +2857,7 @@
       "myp_edition_code": "PAF",
       "name_en": "Nemona - 082/091",
       "edition": "Escarlate e Violeta: Destinos de Paldea",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-124",
@@ -2871,7 +2871,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Professor's Research",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-115",
@@ -2885,7 +2885,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Larry's Skill",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-042",
@@ -2899,7 +2899,7 @@
       "myp_edition_code": "PRE",
       "name_en": "Scream Tail",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv09-044",
@@ -2913,7 +2913,7 @@
       "myp_edition_code": "GRI",
       "name_en": "Alolan Golem",
       "edition": "Sol & Lua 2: Guardiões Ascendentes",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv08.5-055",
@@ -2927,21 +2927,21 @@
       "myp_edition_code": "PRE",
       "name_en": "Great Tusk",
       "edition": "Escarlate e Violeta: Evoluções Prismáticas",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "sv09-106",
       "name": "Stunfisk de Galar",
       "localId": "106",
       "setName": "",
-      "min_price": 0.05,
-      "avg_price": 0.72,
+      "min_price": 0.04,
+      "avg_price": 0.71,
       "myp_internal_code": 267833,
       "myp_card_code": "pokemon_jtg_106/159",
       "myp_edition_code": "JTG",
       "name_en": "Galarian Stunfisk",
       "edition": "Escarlate e Violeta: Amigos de Jornada",
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "manual-umxfa54xn5e6",
@@ -2954,7 +2954,7 @@
       "myp_card_code": null,
       "myp_edition_code": null,
       "edition": null,
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     },
     {
       "id": "manual-umxfak80x608",
@@ -2967,7 +2967,7 @@
       "myp_card_code": null,
       "myp_edition_code": null,
       "edition": null,
-      "checkedAt": "2026-12-09T19:35:07.961Z"
+      "checkedAt": "2026-12-09T23:55:47.598Z"
     }
   ]
 }
