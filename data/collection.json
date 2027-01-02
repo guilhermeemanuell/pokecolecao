@@ -10,7 +10,7 @@
     "image": "https://assets.tcgdex.net/pt/sv/sv10.5w/053/high.webp",
     "kind": "pokemon",
     "type": "fighting",
-    "manualPrice": 0.1
+    "manualPrice": null
   },
   {
     "id": "sv03.5-055",
@@ -2727,6 +2727,32 @@
     "image": "https://assets.tcgdex.net/pt/sv/sv09/106/high.webp",
     "kind": "pokemon",
     "type": "metal",
+    "manualPrice": null
+  },
+  {
+    "id": "manual-umxfa54xn5e6",
+    "name": "Energia Básica  Água",
+    "localId": "011",
+    "setTotal": null,
+    "setName": "",
+    "lang": "pt-br",
+    "quantity": 1,
+    "image": "",
+    "kind": null,
+    "type": null,
+    "manualPrice": null
+  },
+  {
+    "id": "manual-umxfak80x608",
+    "name": "Energia Básica Planta",
+    "localId": "009",
+    "setTotal": null,
+    "setName": "",
+    "lang": "pt-br",
+    "quantity": 2,
+    "image": "",
+    "kind": null,
+    "type": null,
     "manualPrice": null
   }
 ]
